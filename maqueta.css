@@ -1,0 +1,15 @@
+:root { --conalep: #1F4E79; --conalep-2: #2E7D32; }
+body { background: #f4f6f9; }
+.bg-conalep { background-color: var(--conalep) !important; }
+.text-conalep { color: var(--conalep) !important; }
+.card-link { text-decoration: none; color: inherit; transition: transform .12s, box-shadow .12s; }
+.card-link:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12) !important; color: inherit; }
+.sem-dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; flex: 0 0 auto; vertical-align: middle; }
+.progress { height: .6rem; }
+canvas.spark { width: 100% !important; height: 40px !important; }
+.arbol-fila { cursor: pointer; }
+.toggle-ph { display: inline-block; width: 1.1rem; }
+.mapa-riesgos { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; aspect-ratio: 1; }
+.mapa-celda { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px; border-radius: 2px; }
+.resaltado { outline: 3px solid var(--conalep); }
+.seccion-titulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; font-weight: 600; }

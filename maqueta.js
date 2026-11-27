@@ -1,0 +1,615 @@
+/* Maqueta clicable — Plataforma de Control y Seguimiento CONALEP Querétaro
+ * Sin servidor: los datos vienen de datos-pei.js (window.DATOS).
+ * Reglas de cálculo según CONCEPTO_PROYECTO.md §3.2 y §4.5 (umbrales configurables en DATOS.config).
+ */
+'use strict';
+
+const D = window.DATOS;
+const HOY = new Date(D.meta.fecha_corte + 'T12:00:00');
+const CFG = D.config;
+const DIA = 86400000;
+
+/* ---------- utilidades ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fecha = (iso) => {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+};
+const toDate = (iso) => new Date(iso + 'T12:00:00');
+const pct = (n) => (n === null || n === undefined || isNaN(n) ? '—' : `${Math.round(n)} %`);
+const num = (n, u) => (u === '%' ? `${n.toFixed(1)} %` : n.toLocaleString('es-MX'));
+const params = new URLSearchParams(location.search);
+
+const SEM = {
+  verde: { cls: 'success', txt: 'En tiempo', icon: 'fa-circle-check' },
+  amarillo: { cls: 'warning', txt: 'En riesgo', icon: 'fa-triangle-exclamation' },
+  rojo: { cls: 'danger', txt: 'Atrasado', icon: 'fa-circle-exclamation' },
+  gris: { cls: 'secondary', txt: 'Sin iniciar / sin dato', icon: 'fa-circle-minus' },
+  azul: { cls: 'primary', txt: 'Sobrecumplido', icon: 'fa-star' },
+};
+const dot = (s) => `<span class="sem-dot bg-${SEM[s].cls}" title="${SEM[s].txt}"></span>`;
+const badgeSem = (s, txt) => `<span class="badge text-bg-${SEM[s].cls}"><i class="fa-solid ${SEM[s].icon} me-1"></i>${txt || SEM[s].txt}</span>`;
+const barra = (av, s) => `<div class="progress" role="progressbar" aria-valuenow="${av ?? 0}" aria-valuemin="0" aria-valuemax="100">
+  <div class="progress-bar bg-${SEM[s].cls}" style="width:${Math.max(0, Math.min(100, av ?? 0))}%"></div></div>`;
+
+/* ---------- filtros (persisten en la sesión del navegador) ---------- */
+const filtros = (() => {
+  let f = { unidad: '', responsable: '' };
+  try { f = Object.assign(f, JSON.parse(sessionStorage.getItem('pcs_filtros') || '{}')); } catch (e) { /* sin almacenamiento */ }
+  return f;
+})();
+function guardarFiltros() {
+  try { sessionStorage.setItem('pcs_filtros', JSON.stringify(filtros)); } catch (e) { /* sin almacenamiento */ }
+}
+const pasaFiltro = (n) => (!filtros.unidad || n.unidad === filtros.unidad) && (!filtros.responsable || n.responsable === filtros.responsable);
+
+/* ---------- motor de cálculo ---------- */
+function esperado(n) {
+  const ini = toDate(n.inicio), fin = toDate(n.fin);
+  if (HOY <= ini) return 0;
+  if (HOY >= fin) return 100;
+  return ((HOY - ini) / (fin - ini)) * 100;
+}
+function semaforoEjecucion(avance, esp, n) {
+  if (avance >= 100) return 'verde';
+  if (n && n.fin && HOY > toDate(n.fin)) return 'rojo';
+  if (n && n.inicio && HOY < toDate(n.inicio) && avance === 0) return 'gris';
+  const desv = avance - esp;
+  if (desv >= CFG.ejecucion.verde) return 'verde';
+  if (desv >= CFG.ejecucion.amarillo) return 'amarillo';
+  return 'rojo';
+}
+/* Calcula recursivamente; devuelve null si ningún elemento pasa el filtro. */
+function calc(n, filtrar = true) {
+  if (!n.hijos || n.hijos.length === 0) {
+    if (filtrar && !pasaFiltro(n)) return null;
+    const esp = esperado(n);
+    const s = semaforoEjecucion(n.avance, esp, n);
+    const viejo = n.corte && (HOY - toDate(n.corte)) / DIA > CFG.dias_dato_viejo;
+    const r = { avance: n.avance, esperado: esp, sem: s, inicio: n.inicio, fin: n.fin, hojas: 1, atrasados: s === 'rojo' ? 1 : 0, manual: true, viejo };
+    n._c = r;
+    return r;
+  }
+  const rs = n.hijos.map((h) => [h, calc(h, filtrar)]).filter(([, r]) => r);
+  if (!rs.length) { n._c = null; return null; }
+  const W = rs.reduce((a, [h]) => a + (h.peso || 1), 0);
+  const avance = rs.reduce((a, [h, r]) => a + (h.peso || 1) * r.avance, 0) / W;
+  const esp = rs.reduce((a, [h, r]) => a + (h.peso || 1) * r.esperado, 0) / W;
+  const inicio = rs.map(([, r]) => r.inicio).sort()[0];
+  const fin = rs.map(([, r]) => r.fin).sort().slice(-1)[0];
+  let s;
+  if (avance >= 99.99) s = 'verde';
+  else if (rs.every(([, r]) => r.sem === 'gris')) s = 'gris';
+  else {
+    const desv = avance - esp;
+    s = desv >= CFG.ejecucion.verde ? 'verde' : desv >= CFG.ejecucion.amarillo ? 'amarillo' : 'rojo';
+  }
+  const r = {
+    avance, esperado: esp, sem: s, inicio, fin,
+    hojas: rs.reduce((a, [, r]) => a + r.hojas, 0),
+    atrasados: rs.reduce((a, [, r]) => a + r.atrasados, 0),
+    manual: false, viejo: false,
+  };
+  n._c = r;
+  return r;
+}
+function hojas(n, out = []) {
+  if (!n.hijos || !n.hijos.length) out.push(n);
+  else n.hijos.forEach((h) => hojas(h, out));
+  return out;
+}
+function buscar(id, nodos = [...D.ejes, ...D.programas]) {
+  for (const n of nodos) {
+    if (n.id === id) return n;
+    const lista = [...(n.hijos || []), ...(n.proyectos || [])];
+    const r = buscar(id, lista);
+    if (r) return r;
+  }
+  return null;
+}
+function padreDe(id, nodos = [...D.ejes, ...D.programas], padre = null) {
+  for (const n of nodos) {
+    if (n.id === id) return padre;
+    const r = padreDe(id, [...(n.hijos || []), ...(n.proyectos || [])], n);
+    if (r !== undefined) return r;
+  }
+  return undefined;
+}
+
+/* Resultado: compara el último dato real contra la meta del año en curso */
+function resultado(ind) {
+  const anios = Object.keys(ind.historico).sort();
+  const ultimo = anios[anios.length - 1];
+  const valor = ind.historico[ultimo];
+  const anioMeta = String(HOY.getFullYear());
+  const meta = ind.metas[anioMeta];
+  if (meta === undefined || valor === undefined) return { valor, meta, sem: 'gris', dev: null, ultimo, anioMeta };
+  const ratio = ind.sentido === 'desc' ? meta / valor : valor / meta;
+  const dev = (ratio - 1) * 100;
+  let sem;
+  if (dev > CFG.resultado.parcial) sem = 'azul';
+  else if (dev >= -CFG.resultado.cumplido) sem = 'verde';
+  else if (dev >= -CFG.resultado.parcial) sem = 'amarillo';
+  else sem = 'rojo';
+  const prev = ind.historico[anios[anios.length - 2]];
+  const mejora = ind.sentido === 'desc' ? valor < prev : valor > prev;
+  return { valor, meta, sem, dev, ultimo, anioMeta, tendencia: valor === prev ? 'igual' : mejora ? 'mejora' : 'empeora' };
+}
+
+/* Acuerdos */
+function estadoAcuerdo(a) {
+  if (a.estado === 'cumplido') return a.cumplimiento <= a.compromiso ? 'a_tiempo' : 'tarde';
+  if (a.estado === 'cancelado') return 'cancelado';
+  return HOY > toDate(a.compromiso) ? 'vencido' : 'abierto';
+}
+const EST_AC = {
+  a_tiempo: ['success', 'Cumplido a tiempo'], tarde: ['info', 'Cumplido tarde'],
+  vencido: ['danger', 'Vencido'], abierto: ['secondary', 'Abierto / en proceso'], cancelado: ['light', 'Cancelado'],
+};
+const acuerdosFiltrados = () => D.acuerdos.filter((a) => (!filtros.unidad || a.unidad === filtros.unidad) && (!filtros.responsable || a.responsable === filtros.responsable));
+
+/* Atrasos (elementos rojos + acuerdos vencidos) */
+function atrasos() {
+  const out = [];
+  const recorrer = (n, ruta) => {
+    const lista = [...(n.hijos || []), ...(n.proyectos || [])];
+    if (!lista.length) {
+      if (!pasaFiltro(n)) return;
+      const c = calc(n);
+      if (c && c.sem === 'rojo') {
+        const vencido = HOY > toDate(n.fin);
+        out.push({
+          tipo: n.tipo, clave: n.clave, nombre: n.nombre, responsable: n.responsable, unidad: n.unidad,
+          compromiso: n.fin, dias: vencido ? Math.round((HOY - toDate(n.fin)) / DIA) : 0,
+          avance: n.avance, esperado: c.esperado, ruta, id: n.id, causa: vencido ? 'Fecha vencida' : 'Avance por debajo de lo esperado',
+        });
+      }
+      return;
+    }
+    lista.forEach((h) => recorrer(h, n.tipo === 'eje' || n.tipo === 'programa' ? n.clave : ruta));
+  };
+  [...D.ejes, ...D.programas].forEach((e) => recorrer(e, e.clave));
+  acuerdosFiltrados().forEach((a) => {
+    if (estadoAcuerdo(a) === 'vencido') {
+      out.push({
+        tipo: 'acuerdo', clave: a.id, nombre: a.descripcion, responsable: a.responsable, unidad: a.unidad, compromiso: a.compromiso,
+        dias: Math.round((HOY - toDate(a.compromiso)) / DIA), avance: null, ruta: (D.reuniones.find((r) => r.id === a.reunion) || {}).nombre,
+        causa: a.externo ? 'Dependencia externa' : 'Fecha vencida', externo: a.externo,
+      });
+    }
+  });
+  return out.sort((a, b) => b.dias - a.dias || (a.avance ?? 0) - (b.avance ?? 0));
+}
+
+/* ---------- encabezado, aviso y filtros ---------- */
+function responsables() {
+  const s = new Set();
+  [...D.ejes, ...D.programas].forEach((e) => [...hojas(e), ...(e.proyectos || [])].forEach((h) => s.add(h.responsable)));
+  D.acuerdos.forEach((a) => s.add(a.responsable));
+  return [...s].sort();
+}
+function renderNav(activo) {
+  const n = atrasos().length;
+  const link = (href, id, icon, txt, extra = '') => `<li class="nav-item"><a class="nav-link ${activo === id ? 'active' : ''}" href="${href}"><i class="fa-solid ${icon} me-1"></i>${txt}${extra}</a></li>`;
+  $('#nav').innerHTML = `
+  <nav class="navbar navbar-expand-lg navbar-dark bg-conalep">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="index.html"><i class="fa-solid fa-gauge-high"></i>
+        <span><strong>CONALEP Querétaro</strong> <span class="d-none d-md-inline fw-light">· Control y Seguimiento</span></span></a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu"><span class="navbar-toggler-icon"></span></button>
+      <div class="collapse navbar-collapse" id="menu">
+        <ul class="navbar-nav me-auto">
+          ${link('index.html', 'tablero', 'fa-table-cells-large', 'Tablero')}
+          ${link('indicadores.html', 'indicadores', 'fa-chart-line', 'Indicadores')}
+          ${link('acuerdos.html', 'acuerdos', 'fa-handshake', 'Acuerdos')}
+          ${link('atrasos.html', 'atrasos', 'fa-clock', 'Atrasos', n ? ` <span class="badge text-bg-danger">${n}</span>` : '')}
+        </ul>
+        <span class="navbar-text small"><i class="fa-regular fa-calendar me-1"></i>Corte: ${fecha(D.meta.fecha_corte)}
+          <span class="ms-3"><i class="fa-solid fa-user-shield me-1"></i>Administrador (demo)</span></span>
+      </div>
+    </div>
+  </nav>
+  <div class="alert alert-warning rounded-0 mb-0 py-1 small text-center">
+    <i class="fa-solid fa-flask me-1"></i><strong>Maqueta para validación.</strong> ${esc(D.meta.aviso)}
+  </div>`;
+}
+function renderFiltros(onChange) {
+  const el = $('#filtros');
+  if (!el) return;
+  const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
+  el.innerHTML = `
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="text-muted small"><i class="fa-solid fa-filter me-1"></i>Filtrar:</span>
+    <select class="form-select form-select-sm w-auto" id="fUnidad">${opt('', 'Todas las unidades', filtros.unidad)}
+      ${D.unidades.map((u) => opt(u.clave, `${u.clave} — ${u.nombre}`, filtros.unidad)).join('')}${opt('Planteles', 'Planteles (varios)', filtros.unidad)}${opt('Externo', 'Externos', filtros.unidad)}</select>
+    <select class="form-select form-select-sm w-auto" id="fResp">${opt('', 'Todos los responsables', filtros.responsable)}
+      ${responsables().map((r) => opt(r, r, filtros.responsable)).join('')}</select>
+    ${filtros.unidad || filtros.responsable ? '<button class="btn btn-sm btn-outline-secondary" id="fLimpiar"><i class="fa-solid fa-xmark me-1"></i>Limpiar</button>' : ''}
+  </div>`;
+  const cambio = () => { filtros.unidad = $('#fUnidad').value; filtros.responsable = $('#fResp').value; guardarFiltros(); onChange(); renderFiltros(onChange); };
+  $('#fUnidad').onchange = cambio;
+  $('#fResp').onchange = cambio;
+  const l = $('#fLimpiar');
+  if (l) l.onclick = () => { filtros.unidad = ''; filtros.responsable = ''; guardarFiltros(); onChange(); renderFiltros(onChange); };
+}
+const leyenda = () => `<div class="small text-muted d-flex flex-wrap gap-3">
+  <span><strong>Ejecución:</strong> ${dot('verde')} en tiempo · ${dot('amarillo')} hasta 15 pts abajo de lo esperado · ${dot('rojo')} más de 15 pts abajo o vencido · ${dot('gris')} sin iniciar</span>
+  <span><strong>Resultado:</strong> ${dot('verde')} cumple (±5 %) · ${dot('azul')} sobrecumple · ${dot('amarillo')} parcial · ${dot('rojo')} no cumple</span>
+  <span><i class="fa-solid fa-hand text-secondary"></i> dato capturado a mano · <i class="fa-solid fa-hourglass-end text-warning"></i> dato con más de ${CFG.dias_dato_viejo} días</span></div>`;
+
+/* ---------- página: TABLERO ---------- */
+function paginaTablero() {
+  renderNav('tablero');
+  const pintar = () => {
+    // Objetivos estratégicos
+    $('#obs').innerHTML = D.objetivos_estrategicos.map((o) => {
+      const ind = D.indicadores.find((i) => i.clave === o.indicador);
+      const r = resultado(ind);
+      const flecha = r.tendencia === 'mejora' ? 'fa-arrow-trend-up text-success' : r.tendencia === 'empeora' ? 'fa-arrow-trend-down text-danger' : 'fa-arrow-right text-secondary';
+      return `<div class="col-md-4"><a class="card h-100 card-link shadow-sm border-${SEM[r.sem].cls} border-2" href="indicadores.html#${ind.clave}">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><span class="badge bg-conalep me-1">${o.clave}</span><strong>${esc(o.titulo)}</strong></div>${badgeSem(r.sem, r.sem === 'azul' ? 'Supera meta' : null)}
+          </div>
+          <div class="d-flex align-items-end gap-3 mt-2">
+            <div class="display-6 fw-semibold">${num(r.valor, ind.unidad)}</div>
+            <div class="small text-muted pb-2"><i class="fa-solid ${flecha} me-1"></i>dato ${r.ultimo}</div>
+          </div>
+          <div class="small">Meta ${r.anioMeta}: <strong>${num(r.meta, ind.unidad)}</strong> · Meta 2027: <strong>${num(o.meta_2027, ind.unidad)}</strong></div>
+          <canvas class="spark mt-2" height="40" data-ind="${ind.clave}"></canvas>
+          <div class="small text-muted mt-1 text-truncate" title="${esc(o.texto)}">${esc(o.texto)}</div>
+        </div></a></div>`;
+    }).join('');
+    document.querySelectorAll('canvas.spark').forEach((c) => {
+      const ind = D.indicadores.find((i) => i.clave === c.dataset.ind);
+      const labels = [...Object.keys(ind.historico), ...Object.keys(ind.metas)];
+      new Chart(c, {
+        type: 'line',
+        data: { labels, datasets: [
+          { data: labels.map((a) => ind.historico[a] ?? null), borderColor: '#1F4E79', tension: 0.3, pointRadius: 2 },
+          { data: labels.map((a) => (a === '2025' ? ind.historico[a] : ind.metas[a] ?? null)), borderColor: '#9AA5B1', borderDash: [4, 3], pointRadius: 2, spanGaps: true },
+        ] },
+        options: { plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { display: false }, y: { display: false } }, responsive: true, maintainAspectRatio: false, animation: false },
+      });
+    });
+
+    // Ejes
+    const tarjetaEje = (e) => {
+      const c = calc(e);
+      if (!c) return `<div class="card h-100"><div class="card-body text-muted">${esc(e.clave)} — sin elementos para este filtro</div></div>`;
+      const nEst = e.hijos.reduce((a, o) => a + o.hijos.length, 0);
+      const extra = e.numero === 2 ? `<div class="small mt-2"><i class="fa-solid fa-bullseye me-1 text-secondary"></i>Metas numéricas de objetivos: <span class="badge text-bg-light border">por definir</span></div>`
+        : e.numero === 4 ? `<div class="small mt-2"><i class="fa-solid fa-square-poll-vertical me-1 text-secondary"></i>Encuestas: ${D.encuestas.map((x) => `<span class="badge text-bg-light border" title="${esc(x.nombre)}">${x.clave}: sin dato</span>`).join(' ')}</div>` : '';
+      return `<div class="card h-100 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+          <a href="eje.html?id=${e.id}" class="fw-semibold text-decoration-none stretched-link-not">${esc(e.clave)}. ${esc(e.nombre)}</a>
+          ${badgeSem(c.sem)}
+        </div>
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-3 mb-2">
+            <div class="fs-3 fw-semibold">${pct(c.avance)}</div>
+            <div class="flex-grow-1">${barra(c.avance, c.sem)}<div class="small text-muted mt-1">Esperado a la fecha: ${pct(c.esperado)}</div></div>
+          </div>
+          <ul class="list-unstyled small mb-2">
+            ${e.hijos.map((o) => o._c ? `<li class="d-flex align-items-center gap-2 py-1 border-bottom">${dot(o._c.sem)}<span class="text-truncate flex-grow-1" title="${esc(o.nombre)}"><strong>${o.clave}</strong> ${esc(o.nombre)}</span><span class="text-nowrap">${pct(o._c.avance)}</span></li>` : '').join('')}
+          </ul>
+          <div class="d-flex flex-wrap gap-2 small">
+            <span class="badge text-bg-light border">${e.hijos.length} objetivos</span>
+            <span class="badge text-bg-light border">${nEst} estrategias</span>
+            <span class="badge text-bg-light border">${e.proyectos.length} proyectos</span>
+            ${c.atrasados ? `<span class="badge text-bg-danger">${c.atrasados} atrasados</span>` : ''}
+          </div>
+          ${extra}
+        </div>
+        <div class="card-footer bg-white text-end"><a href="eje.html?id=${e.id}" class="btn btn-sm btn-outline-primary">Ver detalle <i class="fa-solid fa-arrow-right ms-1"></i></a></div>
+      </div>`;
+    };
+    $('#ejes').innerHTML = D.ejes.map((e) => `<div class="col-lg-6">${tarjetaEje(e)}</div>`).join('');
+
+    // Programas
+    $('#programas').innerHTML = D.programas.map((p) => {
+      const c = calc(p, false);
+      return `<div class="card mb-3 shadow-sm card-link" role="button" data-prog="${p.id}">
+        <div class="card-body">
+          <div class="d-flex justify-content-between"><strong>${p.clave}</strong>${dot(c.sem)}</div>
+          <div class="small text-muted mb-2">${esc(p.nombre)}</div>
+          <div class="d-flex align-items-center gap-2"><span class="fs-4 fw-semibold">${pct(c.avance)}</span><div class="flex-grow-1">${barra(c.avance, c.sem)}</div></div>
+          <div class="small text-muted mt-1">${p.hijos.length} ramas · ${c.atrasados ? `<span class="text-danger">${c.atrasados} atrasadas</span>` : 'sin atrasos'}</div>
+        </div></div>`;
+    }).join('') + `<div class="card shadow-sm card-link" role="button" id="cardRiesgos"><div class="card-body">
+        <strong>Riesgos institucionales</strong><div class="small text-muted">10 riesgos del PEI · ${D.riesgos.filter((r) => r.cuadrante === 'I').length} en cuadrante I (atención inmediata)</div></div></div>`;
+    document.querySelectorAll('[data-prog]').forEach((el) => (el.onclick = () => modalPrograma(el.dataset.prog)));
+    $('#cardRiesgos').onclick = modalRiesgos;
+
+    // Acuerdos
+    const ac = acuerdosFiltrados();
+    const cuenta = (k) => ac.filter((a) => estadoAcuerdo(a) === k).length;
+    const cumplidos = cuenta('a_tiempo') + cuenta('tarde');
+    $('#acuerdos').innerHTML = `
+      <div class="d-flex flex-wrap align-items-center gap-4">
+        <div><i class="fa-solid fa-handshake fa-lg text-conalep me-2"></i><strong>Acuerdos</strong> <span class="text-muted small">(${ac.length} registrados)</span></div>
+        <div><span class="fs-5 fw-semibold">${cuenta('abierto')}</span> <span class="small text-muted">abiertos</span></div>
+        <div><span class="fs-5 fw-semibold text-danger">${cuenta('vencido')}</span> <span class="small text-muted">vencidos</span></div>
+        <div><span class="fs-5 fw-semibold text-success">${cuenta('a_tiempo')}</span> <span class="small text-muted">cumplidos a tiempo</span></div>
+        <div><span class="fs-5 fw-semibold text-info">${cuenta('tarde')}</span> <span class="small text-muted">cumplidos tarde</span></div>
+        <div><span class="fs-5 fw-semibold">${cumplidos ? Math.round((cuenta('a_tiempo') / cumplidos) * 100) : 0} %</span> <span class="small text-muted">cumplimiento en tiempo</span></div>
+        <a href="acuerdos.html" class="btn btn-sm btn-outline-primary ms-auto">Ver acuerdos <i class="fa-solid fa-arrow-right ms-1"></i></a>
+      </div>`;
+
+    // Top atrasos
+    const at = atrasos();
+    $('#topAtrasos').innerHTML = at.length ? at.slice(0, 5).map((a) => `<li class="list-group-item small">
+        <div class="d-flex justify-content-between"><span class="fw-semibold">${esc(a.responsable)}</span><span class="text-danger text-nowrap">${a.dias ? a.dias + ' días' : 'bajo lo esperado'}</span></div>
+        <div class="text-truncate" title="${esc(a.nombre)}">${a.tipo === 'acuerdo' ? '<i class="fa-solid fa-handshake me-1 text-secondary"></i>' : ''}${esc(a.clave)} ${esc(a.nombre)}</div></li>`).join('')
+      + `<li class="list-group-item text-end"><a href="atrasos.html" class="small">Ver los ${at.length} atrasos <i class="fa-solid fa-arrow-right ms-1"></i></a></li>`
+      : '<li class="list-group-item small text-muted">Sin atrasos para este filtro.</li>';
+  };
+  renderFiltros(() => { renderNav('tablero'); pintar(); });
+  $('#leyenda').innerHTML = leyenda();
+  pintar();
+}
+
+function modalPrograma(id) {
+  const p = D.programas.find((x) => x.id === id);
+  const c = calc(p, false);
+  $('#modalTitulo').textContent = `${p.clave} — ${p.nombre}`;
+  $('#modalCuerpo').innerHTML = `
+    <p class="mb-2">Avance ponderado: <strong>${pct(c.avance)}</strong> (esperado a la fecha ${pct(c.esperado)}) ${badgeSem(c.sem)}</p>
+    <p class="small text-muted">El % del programa se calcula con el promedio ponderado de sus ramas. En el sistema real, los pesos los define el equipo de planeación.</p>
+    <table class="table table-sm align-middle"><thead><tr><th>Rama</th><th>Peso</th><th style="width:30%">Avance</th><th>Fin</th><th></th></tr></thead><tbody>
+    ${p.hijos.map((h) => `<tr><td>${esc(h.nombre)}</td><td>${h.peso}</td><td>${barra(h.avance, h._c.sem)}<span class="small">${pct(h.avance)}</span></td><td class="small">${fecha(h.fin)}</td><td>${dot(h._c.sem)}</td></tr>`).join('')}
+    </tbody></table>`;
+  bootstrap.Modal.getOrCreateInstance('#modal').show();
+}
+function modalRiesgos() {
+  $('#modalTitulo').textContent = 'Riesgos institucionales 2025 (PEI, Tabla 5)';
+  const color = { I: 'danger', II: 'warning', III: 'success', IV: 'info' };
+  const celdas = [];
+  for (let p = 10; p >= 1; p--) for (let i = 1; i <= 10; i++) {
+    const rs = D.riesgos.filter((r) => r.impacto === i && r.probabilidad === p);
+    const q = i > 5 && p > 5 ? 'I' : i <= 5 && p > 5 ? 'II' : i <= 5 ? 'III' : 'IV';
+    celdas.push(`<div class="mapa-celda bg-${color[q]}-subtle">${rs.map((r) => `<span class="badge rounded-pill text-bg-dark" title="${esc(r.descripcion)}">${r.numero}</span>`).join('')}</div>`);
+  }
+  $('#modalCuerpo').innerHTML = `<div class="row g-3">
+    <div class="col-md-5"><div class="small text-center mb-1">Probabilidad ↑ · Impacto →</div><div class="mapa-riesgos">${celdas.join('')}</div>
+      <div class="small text-muted mt-2">Cuadrante I (rojo): atención inmediata. Cada riesgo se ligará a sus acciones en el PTAR.</div></div>
+    <div class="col-md-7"><table class="table table-sm small"><thead><tr><th>#</th><th>Riesgo</th><th>Imp.</th><th>Prob.</th><th>Cuad.</th></tr></thead><tbody>
+      ${D.riesgos.map((r) => `<tr><td>${r.numero}</td><td>${esc(r.descripcion)}</td><td>${r.impacto}</td><td>${r.probabilidad}</td><td><span class="badge text-bg-${color[r.cuadrante]}">${r.cuadrante}</span></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  bootstrap.Modal.getOrCreateInstance('#modal').show();
+}
+
+/* ---------- página: DETALLE DE EJE ---------- */
+function paginaEje() {
+  renderNav('tablero');
+  const eje = D.ejes.find((e) => e.id === params.get('id')) || D.ejes[0];
+  let seleccionado = null;
+  const abiertos = new Set(eje.hijos.map((o) => o.id));
+  document.title = `${eje.clave} — Maqueta CONALEP`;
+
+  const fila = (n, nivel) => {
+    const c = n._c;
+    if (!c) return '';
+    const tieneHijos = n.hijos && n.hijos.length;
+    const abierto = abiertos.has(n.id);
+    const toggle = tieneHijos ? `<button class="btn btn-sm btn-link p-0 me-1 toggle" data-id="${n.id}"><i class="fa-solid ${abierto ? 'fa-caret-down' : 'fa-caret-right'}"></i></button>` : '<span class="toggle-ph"></span>';
+    const iconos = `${c.manual ? '<i class="fa-solid fa-hand text-secondary ms-1" title="Avance capturado a mano"></i>' : '<i class="fa-solid fa-calculator text-primary ms-1" title="Avance calculado de sus hijos"></i>'}${c.viejo ? '<i class="fa-solid fa-hourglass-end text-warning ms-1" title="Dato con más de 30 días"></i>' : ''}`;
+    let html = `<tr class="arbol-fila ${seleccionado === n.id ? 'table-active' : ''}" data-sel="${n.id}">
+      <td style="padding-left:${0.5 + nivel * 1.4}rem">${toggle}<span class="badge text-bg-light border me-1">${esc(n.clave)}</span><span class="${nivel === 0 ? 'fw-semibold' : ''}">${esc(n.nombre)}</span>${iconos}</td>
+      <td class="small text-nowrap d-none d-md-table-cell">${esc(n.responsable || '')}</td>
+      <td class="small text-nowrap d-none d-md-table-cell">${fecha(c.fin)}</td>
+      <td style="min-width:140px">${barra(c.avance, c.sem)}<div class="small d-flex justify-content-between"><span>${pct(c.avance)}</span><span class="text-muted">esp. ${pct(c.esperado)}</span></div></td>
+      <td>${dot(c.sem)}</td></tr>`;
+    if (tieneHijos && abierto) html += n.hijos.map((h) => fila(h, nivel + 1)).join('');
+    return html;
+  };
+
+  const pintar = () => {
+    const c = calc(eje);
+    eje.proyectos.forEach((p) => calc(p));
+    $('#ejeTitulo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
+      <a href="index.html" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-arrow-left"></i></a>
+      <h1 class="h4 mb-0">${esc(eje.clave)}. ${esc(eje.nombre)}</h1>
+      ${c ? badgeSem(c.sem) : ''}<span class="fs-4 fw-semibold ms-auto">${c ? pct(c.avance) : '—'}</span></div>
+      ${c ? `<div class="mt-2">${barra(c.avance, c.sem)}<div class="small text-muted mt-1">Esperado a la fecha: ${pct(c.esperado)} · ${c.hojas} elementos medidos · ${c.atrasados} atrasados</div></div>` : '<div class="text-muted mt-2">Sin elementos para el filtro seleccionado.</div>'}`;
+    $('#arbol').innerHTML = c ? eje.hijos.map((o) => fila(o, 0)).join('') : '';
+    $('#proyectos').innerHTML = eje.proyectos.filter((p) => p._c).map((p) => `<tr class="arbol-fila ${seleccionado === p.id ? 'table-active' : ''}" data-sel="${p.id}">
+      <td><span class="badge text-bg-light border me-1">${esc(p.clave)}</span>${esc(p.nombre)}<i class="fa-solid fa-hand text-secondary ms-1"></i></td>
+      <td class="small">${esc(p.unidad)}</td><td class="small">${fecha(p.fin)}</td>
+      <td style="min-width:140px">${barra(p.avance, p._c.sem)}<span class="small">${pct(p.avance)}</span></td><td>${dot(p._c.sem)}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="text-muted small">Sin proyectos para el filtro seleccionado.</td></tr>';
+    document.querySelectorAll('.toggle').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); abiertos.has(b.dataset.id) ? abiertos.delete(b.dataset.id) : abiertos.add(b.dataset.id); pintar(); }));
+    document.querySelectorAll('[data-sel]').forEach((tr) => (tr.onclick = () => { seleccionado = tr.dataset.sel; pintar(); detalle(); }));
+  };
+
+  const historial = (n) => {
+    if (!n._hist) {
+      const pasos = [Math.max(0, n.avance - 30), Math.max(0, n.avance - 15), n.avance];
+      const cortes = ['2026-06-30', '2026-08-31', n.corte];
+      n._hist = pasos.map((v, i) => ({ valor: v, corte: cortes[i], autor: 'Equipo de Planeación', just: i === 2 ? 'Actualización con base en el reporte del responsable.' : 'Avance reportado en reunión de seguimiento.' }));
+    }
+    return n._hist;
+  };
+
+  const detalle = () => {
+    const n = buscar(seleccionado);
+    if (!n) { $('#detalle').innerHTML = '<p class="text-muted small mb-0">Selecciona un elemento del árbol para ver su detalle.</p>'; return; }
+    const c = n._c;
+    const esHoja = !n.hijos || !n.hijos.length;
+    $('#detalle').innerHTML = `
+      <div class="d-flex justify-content-between align-items-start"><span class="badge bg-conalep">${esc(n.tipo)} ${esc(n.clave)}</span>${c ? badgeSem(c.sem) : ''}</div>
+      <h2 class="h6 mt-2">${esc(n.nombre)}</h2>
+      ${n.descripcion ? `<p class="small">${esc(n.descripcion)}</p>` : ''}
+      <dl class="row small mb-2">
+        <dt class="col-5">Responsable</dt><dd class="col-7">${esc(n.responsable || '—')}</dd>
+        <dt class="col-5">Unidad</dt><dd class="col-7">${esc(n.unidad || '—')}</dd>
+        <dt class="col-5">Modo de avance</dt><dd class="col-7">${esHoja ? 'Manual' : 'Calculado (promedio ponderado de ' + n.hijos.length + ' hijos)'}</dd>
+        <dt class="col-5">Peso</dt><dd class="col-7">${n.peso} <span class="text-muted">(lo define el cliente)</span></dd>
+        <dt class="col-5">Inicio / fin</dt><dd class="col-7">${fecha(c && c.inicio)} → ${fecha(c && c.fin)}</dd>
+        <dt class="col-5">Avance real</dt><dd class="col-7"><strong>${pct(c && c.avance)}</strong></dd>
+        <dt class="col-5">Esperado a la fecha</dt><dd class="col-7">${pct(c && c.esperado)}</dd>
+      </dl>
+      ${n.meta ? `<div class="alert alert-light border small py-2"><i class="fa-solid fa-bullseye me-1"></i>${esc(n.meta.nota)}</div>` : ''}
+      ${esHoja ? `<button class="btn btn-sm btn-primary w-100 mb-3" id="btnCaptura"><i class="fa-solid fa-pen me-1"></i>Capturar avance</button>
+        <h3 class="h6">Historial</h3>
+        <ul class="list-group list-group-flush small">${historial(n).slice().reverse().map((h) => `<li class="list-group-item px-0"><strong>${pct(h.valor)}</strong> al ${fecha(h.corte)} · ${esc(h.autor)}<div class="text-muted">${esc(h.just)}</div></li>`).join('')}</ul>
+        <div class="small text-muted mt-2"><i class="fa-solid fa-paperclip me-1"></i>Evidencias: (en el sistema real se adjuntan aquí)</div>`
+      : '<div class="small text-muted"><i class="fa-solid fa-calculator me-1"></i>Su avance cambia al actualizar cualquiera de sus elementos hijos. Pruébalo: captura un avance en una estrategia o inciso.</div>'}`;
+    const b = $('#btnCaptura');
+    if (b) b.onclick = () => {
+      $('#capValor').value = n.avance;
+      $('#capCorte').value = D.meta.fecha_corte;
+      $('#capJust').value = '';
+      $('#capNombre').textContent = `${n.clave} ${n.nombre}`;
+      bootstrap.Modal.getOrCreateInstance('#modalCaptura').show();
+    };
+  };
+
+  $('#capGuardar').onclick = () => {
+    const n = buscar(seleccionado);
+    const v = Number($('#capValor').value);
+    const j = $('#capJust').value.trim();
+    if (isNaN(v) || v < 0 || v > 100) { $('#capValor').classList.add('is-invalid'); return; }
+    if (!j) { $('#capJust').classList.add('is-invalid'); return; }
+    $('#capValor').classList.remove('is-invalid'); $('#capJust').classList.remove('is-invalid');
+    historial(n).push({ valor: v, corte: $('#capCorte').value, autor: 'Administrador (demo)', just: j });
+    n.avance = v; n.corte = $('#capCorte').value;
+    if (v >= 100) n.fin_real = n.corte;
+    bootstrap.Modal.getOrCreateInstance('#modalCaptura').hide();
+    pintar(); detalle();
+    const t = $('#toast'); t.querySelector('.toast-body').textContent = 'Avance guardado. El eje y sus niveles superiores se recalcularon.';
+    bootstrap.Toast.getOrCreateInstance(t).show();
+  };
+
+  renderFiltros(() => { renderNav('tablero'); pintar(); detalle(); });
+  $('#leyenda').innerHTML = leyenda();
+  pintar(); detalle();
+}
+
+/* ---------- página: INDICADORES ---------- */
+function paginaIndicadores() {
+  renderNav('indicadores');
+  $('#listaInd').innerHTML = D.indicadores.map((ind) => {
+    const r = resultado(ind);
+    const ob = D.objetivos_estrategicos.find((o) => o.indicador === ind.clave);
+    const anios = [...Object.keys(ind.historico), ...Object.keys(ind.metas)];
+    return `<div class="col-lg-6" id="${ind.clave}"><div class="card h-100 shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span>${ob ? `<span class="badge bg-conalep me-1">${ob.clave}</span>` : ''}<span class="badge text-bg-light border me-1">${ind.clave}</span><strong>${esc(ind.nombre)}</strong></span>
+        ${badgeSem(r.sem, r.sem === 'azul' ? 'Supera meta' : null)}</div>
+      <div class="card-body">
+        <div class="small mb-2">Último dato (${r.ultimo}): <strong>${num(r.valor, ind.unidad)}</strong> · Meta ${r.anioMeta}: <strong>${num(r.meta, ind.unidad)}</strong> · Sentido: ${ind.sentido === 'desc' ? 'menor es mejor' : 'mayor es mejor'}</div>
+        <div style="height:180px"><canvas data-graf="${ind.clave}"></canvas></div>
+        <table class="table table-sm small mt-2 mb-0 text-center"><thead><tr>${anios.map((a) => `<th>${a}</th>`).join('')}</tr></thead>
+          <tbody><tr>${anios.map((a) => `<td>${ind.historico[a] !== undefined ? num(ind.historico[a], ind.unidad) : `<span class="text-muted">meta ${num(ind.metas[a], ind.unidad)}</span>`}</td>`).join('')}</tr></tbody></table>
+        ${ind.nota ? `<div class="small text-muted mt-1">${esc(ind.nota)}</div>` : ''}
+      </div></div></div>`;
+  }).join('');
+  D.indicadores.forEach((ind) => {
+    const labels = [...Object.keys(ind.historico), ...Object.keys(ind.metas)];
+    new Chart(document.querySelector(`[data-graf="${ind.clave}"]`), {
+      type: 'line',
+      data: { labels, datasets: [
+        { label: 'Resultado', data: labels.map((a) => ind.historico[a] ?? null), borderColor: '#1F4E79', backgroundColor: '#1F4E79', tension: 0.3 },
+        { label: 'Meta (PEI)', data: labels.map((a) => (a === '2025' ? ind.historico[a] : ind.metas[a] ?? null)), borderColor: '#9AA5B1', backgroundColor: '#9AA5B1', borderDash: [5, 4], spanGaps: true },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } },
+    });
+  });
+  $('#leyenda').innerHTML = leyenda();
+  if (location.hash) setTimeout(() => { const el = $(location.hash); if (el) { el.scrollIntoView({ behavior: 'smooth' }); el.querySelector('.card').classList.add('resaltado'); } }, 300);
+}
+
+/* ---------- página: ACUERDOS ---------- */
+function paginaAcuerdos() {
+  renderNav('acuerdos');
+  const sel = { reunion: '', estado: '' };
+  const pintar = () => {
+    const lista = acuerdosFiltrados().filter((a) => (!sel.reunion || a.reunion === sel.reunion) && (!sel.estado || estadoAcuerdo(a) === sel.estado));
+    $('#filtrosAc').innerHTML = `
+      <select class="form-select form-select-sm w-auto" id="fReu"><option value="">Todas las reuniones</option>${D.reuniones.map((r) => `<option value="${r.id}" ${sel.reunion === r.id ? 'selected' : ''}>${esc(r.nombre)} (${fecha(r.fecha)})</option>`).join('')}</select>
+      <select class="form-select form-select-sm w-auto" id="fEst"><option value="">Todos los estados</option>${Object.entries(EST_AC).map(([k, [, t]]) => `<option value="${k}" ${sel.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <button class="btn btn-sm btn-success ms-auto" id="btnNuevo"><i class="fa-solid fa-plus me-1"></i>Registrar reunión y acuerdos</button>`;
+    $('#fReu').onchange = (e) => { sel.reunion = e.target.value; pintar(); };
+    $('#fEst').onchange = (e) => { sel.estado = e.target.value; pintar(); };
+    $('#btnNuevo').onclick = () => {
+      $('#modalTitulo').textContent = 'Registrar reunión y acuerdos';
+      $('#modalCuerpo').innerHTML = `<p class="small text-muted">Vista de referencia del formulario (no guarda en la maqueta).</p>
+        <div class="row g-2 small">
+          <div class="col-md-6"><label class="form-label">Tipo de reunión</label><select class="form-select form-select-sm"><option>Reunión de Directores</option><option>Grupo estratégico</option><option>Grupo ampliado</option><option>COCODI</option><option>Junta Directiva</option></select></div>
+          <div class="col-md-3"><label class="form-label">Fecha</label><input type="date" class="form-control form-control-sm" value="${D.meta.fecha_corte}"></div>
+          <div class="col-md-3"><label class="form-label">Modalidad</label><select class="form-select form-select-sm"><option>Presencial</option><option>Virtual</option></select></div>
+          <div class="col-12"><label class="form-label">Minuta (F03) — PDF o Word</label><input type="file" class="form-control form-control-sm"></div>
+          <div class="col-12"><label class="form-label">Acuerdos</label>
+            <table class="table table-sm"><thead><tr><th>Acuerdo</th><th>Responsable</th><th>Fecha compromiso</th></tr></thead>
+            <tbody><tr><td><input class="form-control form-control-sm"></td><td><select class="form-select form-select-sm">${responsables().map((r) => `<option>${esc(r)}</option>`).join('')}</select></td><td><input type="date" class="form-control form-control-sm"></td></tr></tbody></table>
+            <div class="form-check"><input class="form-check-input" type="checkbox" checked id="chkIcs"><label class="form-check-label" for="chkIcs">Enviar correo a cada responsable con recordatorio de calendario (.ics)</label></div></div></div>`;
+      bootstrap.Modal.getOrCreateInstance('#modal').show();
+    };
+    $('#tablaAc').innerHTML = lista.map((a) => {
+      const e = estadoAcuerdo(a); const [cls, txt] = EST_AC[e];
+      const reu = D.reuniones.find((r) => r.id === a.reunion);
+      const dias = e === 'vencido' ? Math.round((HOY - toDate(a.compromiso)) / DIA) : null;
+      return `<tr role="button" data-ac="${a.id}"><td class="small text-nowrap">${a.id}</td><td>${esc(a.descripcion)}${a.externo ? ' <span class="badge text-bg-dark">externo</span>' : ''}</td>
+        <td class="small">${esc(a.responsable)}</td><td class="small text-nowrap">${esc(reu.nombre)}</td><td class="small text-nowrap">${fecha(a.compromiso)}</td>
+        <td><span class="badge text-bg-${cls}">${txt}</span>${dias ? `<div class="small text-danger">${dias} días</div>` : ''}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="text-muted small">Sin acuerdos para los filtros seleccionados.</td></tr>';
+    document.querySelectorAll('[data-ac]').forEach((tr) => (tr.onclick = () => modalAcuerdo(tr.dataset.ac)));
+  };
+  renderFiltros(() => { renderNav('acuerdos'); pintar(); });
+  pintar();
+}
+function modalAcuerdo(id) {
+  const a = D.acuerdos.find((x) => x.id === id);
+  const reu = D.reuniones.find((r) => r.id === a.reunion);
+  const [cls, txt] = EST_AC[estadoAcuerdo(a)];
+  $('#modalTitulo').textContent = `Acuerdo ${a.id}`;
+  $('#modalCuerpo').innerHTML = `<p>${esc(a.descripcion)}</p>
+    <dl class="row small"><dt class="col-4">Reunión</dt><dd class="col-8">${esc(reu.nombre)} · ${fecha(reu.fecha)}</dd>
+    <dt class="col-4">Responsable</dt><dd class="col-8">${esc(a.responsable)} (${esc(a.unidad)})</dd>
+    <dt class="col-4">Fecha compromiso</dt><dd class="col-8">${fecha(a.compromiso)}</dd>
+    <dt class="col-4">Estado</dt><dd class="col-8"><span class="badge text-bg-${cls}">${txt}</span>${a.cumplimiento ? ` · cumplido el ${fecha(a.cumplimiento)}` : ''}</dd>
+    <dt class="col-4">Minuta</dt><dd class="col-8"><i class="fa-regular fa-file-pdf me-1"></i>Minuta ${esc(reu.nombre)}.pdf <span class="text-muted">(ejemplo)</span></dd></dl>
+    <h3 class="h6">Seguimiento</h3>
+    <ul class="list-group list-group-flush small">
+      <li class="list-group-item px-0"><strong>${fecha(reu.fecha)}</strong> · Acuerdo registrado y notificado por correo con recordatorio de calendario.</li>
+      ${a.externo ? `<li class="list-group-item px-0"><strong>Recordatorios</strong> · Solicitud enviada a la dependencia externa; 3 recordatorios sin respuesta. Escalado a la Dirección General.</li>` : ''}
+      ${a.cumplimiento ? `<li class="list-group-item px-0"><strong>${fecha(a.cumplimiento)}</strong> · Evidencia validada por el equipo de planeación.</li>` : ''}
+    </ul>
+    <div class="d-flex gap-2 mt-3"><button class="btn btn-sm btn-outline-primary" disabled><i class="fa-solid fa-comment me-1"></i>Agregar seguimiento</button>
+    <button class="btn btn-sm btn-outline-success" disabled><i class="fa-solid fa-check me-1"></i>Validar cumplimiento</button></div>`;
+  bootstrap.Modal.getOrCreateInstance('#modal').show();
+}
+
+/* ---------- página: ATRASOS ---------- */
+function paginaAtrasos() {
+  renderNav('atrasos');
+  const pintar = () => {
+    const at = atrasos();
+    const porResp = {};
+    at.forEach((a) => { porResp[a.responsable] = (porResp[a.responsable] || 0) + 1; });
+    const ranking = Object.entries(porResp).sort((a, b) => b[1] - a[1]);
+    const max = ranking.length ? ranking[0][1] : 1;
+    $('#porResp').innerHTML = ranking.map(([r, n]) => `<li class="list-group-item small"><div class="d-flex justify-content-between"><span>${esc(r)}</span><strong>${n}</strong></div>
+      <div class="progress mt-1" style="height:6px"><div class="progress-bar bg-danger" style="width:${(n / max) * 100}%"></div></div></li>`).join('') || '<li class="list-group-item small text-muted">Sin atrasos.</li>';
+    $('#resumenAt').innerHTML = `<strong>${at.length}</strong> elementos y acuerdos atrasados al ${fecha(D.meta.fecha_corte)} · <strong>${at.filter((a) => a.dias > 0).length}</strong> con fecha vencida · <strong>${at.filter((a) => a.externo).length}</strong> por dependencia externa`;
+    $('#tablaAt').innerHTML = at.map((a) => `<tr>
+      <td class="small text-nowrap"><span class="badge text-bg-light border">${esc(a.tipo)}</span></td>
+      <td>${(() => { const ej = D.ejes.find((e) => e.clave === a.ruta); return a.id && ej ? `<a href="eje.html?id=${ej.id}">${esc(a.clave)}</a>` : a.tipo === 'acuerdo' ? `<a href="acuerdos.html">${esc(a.clave)}</a>` : esc(a.clave); })()} ${esc(a.nombre)}<div class="small text-muted">${esc(a.ruta || '')}</div></td>
+      <td class="small">${esc(a.responsable)}</td><td class="small">${esc(a.unidad)}</td><td class="small text-nowrap">${fecha(a.compromiso)}</td>
+      <td class="text-nowrap">${a.dias ? `<strong class="text-danger">${a.dias}</strong>` : '<span class="small text-muted">—</span>'}</td>
+      <td class="small text-nowrap">${a.avance !== null ? `${pct(a.avance)} <span class="text-muted">/ esp. ${pct(a.esperado)}</span>` : '—'}</td>
+      <td class="small">${a.externo ? '<span class="badge text-bg-dark">Dependencia externa</span>' : esc(a.causa)}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="text-muted small">Sin atrasos para el filtro seleccionado.</td></tr>';
+  };
+  renderFiltros(() => { renderNav('atrasos'); pintar(); });
+  pintar();
+}
+
+/* ---------- arranque ---------- */
+document.addEventListener('DOMContentLoaded', () => {
+  const p = document.body.dataset.page;
+  ({ tablero: paginaTablero, eje: paginaEje, indicadores: paginaIndicadores, acuerdos: paginaAcuerdos, atrasos: paginaAtrasos }[p] || (() => {}))();
+});

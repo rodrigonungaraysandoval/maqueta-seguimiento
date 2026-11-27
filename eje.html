@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detalle de eje — Maqueta CONALEP Querétaro</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="maqueta.css">
+</head>
+<body data-page="eje">
+<div id="nav"></div>
+<main class="container-fluid py-3">
+  <div class="d-flex justify-content-end mb-2"><div id="filtros"></div></div>
+  <div class="card shadow-sm mb-3"><div class="card-body" id="ejeTitulo"></div></div>
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabArbol" type="button"><i class="fa-solid fa-sitemap me-1"></i>Objetivos y estrategias</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabProy" type="button"><i class="fa-solid fa-rocket me-1"></i>Proyectos estratégicos</button></li>
+      </ul>
+      <div class="tab-content bg-white border border-top-0 rounded-bottom shadow-sm">
+        <div class="tab-pane fade show active" id="tabArbol"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+          <thead class="table-light"><tr><th>Elemento</th><th class="d-none d-md-table-cell">Responsable</th><th class="d-none d-md-table-cell">Fin</th><th>Avance</th><th></th></tr></thead>
+          <tbody id="arbol"></tbody></table></div></div>
+        <div class="tab-pane fade" id="tabProy"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+          <thead class="table-light"><tr><th>Proyecto</th><th>Unidad</th><th>Fin</th><th>Avance</th><th></th></tr></thead>
+          <tbody id="proyectos"></tbody></table></div></div>
+      </div>
+    </div>
+    <div class="col-lg-4"><div class="card shadow-sm sticky-top" style="top:1rem"><div class="card-body" id="detalle"></div></div></div>
+  </div>
+  <div class="mt-3" id="leyenda"></div>
+</main>
+<div class="modal fade" id="modalCaptura" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title">Capturar avance</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <p class="small text-muted" id="capNombre"></p>
+    <div class="row g-2">
+      <div class="col-6"><label class="form-label small">Avance (%)</label><input type="number" min="0" max="100" class="form-control" id="capValor"><div class="invalid-feedback">Entre 0 y 100.</div></div>
+      <div class="col-6"><label class="form-label small">Fecha de corte</label><input type="date" class="form-control" id="capCorte"></div>
+      <div class="col-12"><label class="form-label small">Justificación (obligatoria)</label><textarea class="form-control" rows="2" id="capJust"></textarea><div class="invalid-feedback">La justificación es obligatoria.</div></div>
+      <div class="col-12"><label class="form-label small">Evidencia</label><input type="file" class="form-control form-control-sm" disabled><div class="form-text">En la maqueta no se suben archivos.</div></div>
+    </div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="capGuardar">Guardar</button></div>
+</div></div></div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast text-bg-success" id="toast"><div class="toast-body"></div></div></div>
+<div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="modalTitulo"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body" id="modalCuerpo"></div></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="datos-pei.js"></script>
+<script src="maqueta.js"></script>
+</body>
+</html>
