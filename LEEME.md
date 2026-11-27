@@ -17,4 +17,9 @@ Abrir `index.html` con doble clic (no necesita servidor). Requiere internet para
 **Ilustrativos:** avances, fechas, áreas responsables, ramas de PTCI/PTAR/PASM, estados de acuerdos y la reunión de noviembre.
 
 Fecha de corte simulada: 27/11/2026. Umbrales en `datos-pei.json → config`.
-Los cambios capturados en la maqueta viven solo en memoria (se pierden al recargar).
+
+**Etiquetas de origen:** cada dato muestra si viene del PEI (con página), de otro documento real, si es calculado por regla o si es ilustrativo. El botón "Cómo leer" de la barra superior explica etiquetas, semáforos e íconos.
+
+**Semáforos:** el de *resultado* (insignia con contorno, diana y cuadro) solo aparece en objetivos estratégicos e indicadores; el de *ejecución* (insignia sólida, punto redondo y barra) en ejes, objetivos, estrategias, proyectos y programas.
+
+**Captura de avances y pesos:** en el detalle de cada eje se pueden capturar avances y cambiar el peso de cualquier elemento. Los cambios se guardan solo en el navegador de quien los hace (localStorage): sobreviven a recargar la página, pero nadie más los ve. Se borran con "Restablecer demo".
