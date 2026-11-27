@@ -13,3 +13,15 @@ canvas.spark { width: 100% !important; height: 40px !important; }
 .mapa-celda { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px; border-radius: 2px; }
 .resaltado { outline: 3px solid var(--conalep); }
 .seccion-titulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; font-weight: 600; }
+/* Origen de los datos */
+.fuentes { display: flex; flex-wrap: wrap; gap: .25rem; }
+.fuente { display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; line-height: 1.2; padding: .1rem .4rem; border-radius: .25rem; border: 1px solid; white-space: normal; vertical-align: middle; font-weight: 500; }
+.fuente i { font-size: .65rem; }
+.fuente-pei  { background: #e8f1fb; border-color: #9cc3ea; color: #0b4a85; }
+.fuente-doc  { background: #eaf6ee; border-color: #9fd3ae; color: #1d6b36; }
+.fuente-calc { background: #f1edff; border-color: #c3b5f5; color: #4b2db3; }
+.fuente-ilus { background: #fff3e0; border-color: #f5c27a; color: #8a4b00; }
+.alert .fuente { font-size: .62rem; }
+/* Semáforo de resultado: cuadro y contorno (distinto del de ejecución: punto redondo y sólido) */
+.sem-cuadro { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; vertical-align: middle; }
+.badge-res { background: #fff; }

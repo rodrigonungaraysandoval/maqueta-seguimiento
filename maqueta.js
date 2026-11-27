@@ -264,9 +264,9 @@ function modalGuia() {
     <h3 class="h6">1. Origen de cada dato</h3>
     <table class="table table-sm small align-middle">
       <tr><td>${F('pei')}</td><td>Tomado tal cual del <strong>Programa Estatal Institucional CONALEP-QRO. 2025-2027</strong> (mayo 2026). La etiqueta indica la página.</td></tr>
-      <tr><td>${F('doc')}</td><td>Tomado de otro documento o dato real: presentaciones de las Sesiones 1 y 2 de Planeación 2026, formatos del procedimiento PO-01, o un dato dado por el equipo de planeación (el 30 % del PTCI).</td></tr>
+      <tr><td>${F('doc')}</td><td>Tomado de otro documento real: presentaciones de las Sesiones 1 y 2 de Planeación 2026 o formatos del procedimiento PO-01.</td></tr>
       <tr><td>${F('calc')}</td><td>Cifra derivada de datos reales mediante una regla (p. ej. la meta 2027 de matrícula a partir de +24.1 % sobre 3,548, o el color de un semáforo). Las reglas son propuestas y deben validarse.</td></tr>
-      <tr><td>${F('ilus')}</td><td><strong>Inventado para la demostración</strong>: avances, fechas, áreas responsables, historiales, ramas de programas y estados de acuerdos. Sirve solo para ver cómo funcionaría la plataforma.</td></tr>
+      <tr><td>${F('ilus')}</td><td><strong>Inventado para la demostración</strong>: avances (incluidos los % de PTCI, PTAR y PASM), fechas, áreas responsables, historiales, ramas de programas y estados de acuerdos. Sirve solo para ver cómo funcionaría la plataforma.</td></tr>
     </table>
     <h3 class="h6">2. Dos semáforos distintos</h3>
     <table class="table table-sm small align-middle">
@@ -391,7 +391,7 @@ function paginaTablero() {
           <div class="small text-muted mb-2">${esc(p.nombre)}</div>
           <div class="d-flex align-items-center gap-2"><span class="fs-4 fw-semibold">${pct(c.avance)}</span><div class="flex-grow-1">${barra(c.avance, c.sem)}</div></div>
           <div class="small text-muted mt-1">${p.hijos.length} ramas · ${c.atrasados ? `<span class="text-danger">${c.atrasados} atrasadas</span>` : 'sin atrasos'}</div>
-          <div class="fuentes mt-2">${p.id === 'PTCI' ? F('doc', '30 % total', 'Dato dado por el equipo de planeación el 27/11/2026') + ' ' + F('ilus', 'ramas y sus %') : F('ilus', '% y ramas')}</div>
+          <div class="fuentes mt-2">${F('ilus', '% y ramas')}</div>
         </div></div>`;
     }).join('') + `<div class="card shadow-sm card-link" role="button" id="cardRiesgos"><div class="card-body">
         <strong>Riesgos institucionales</strong><div class="small text-muted">10 riesgos del PEI · ${D.riesgos.filter((r) => r.cuadrante === 'I').length} en cuadrante I (atención inmediata)</div>
@@ -435,7 +435,7 @@ function modalPrograma(id) {
   $('#modalCuerpo').innerHTML = `
     <p class="mb-2">Avance ponderado: <strong>${pct(c.avance)}</strong> (esperado a la fecha ${pct(c.esperado)}) ${badgeSem(c.sem)}</p>
     <p class="small text-muted">El % del programa se calcula con el promedio ponderado de sus ramas. Los pesos los define el gestor de la plataforma.</p>
-    <div class="fuentes mb-2">${p.id === 'PTCI' ? F('doc', '30 % total', 'Dato dado por el equipo de planeación') + ' ' : ''}${F('ilus', 'ramas, pesos, avances y fechas')} ${F('calc', '% del programa = promedio ponderado')}</div>
+    <div class="fuentes mb-2">${F('ilus', 'ramas, pesos, avances y fechas')} ${F('calc', '% del programa = promedio ponderado')}</div>
     <table class="table table-sm align-middle"><thead><tr><th>Rama</th><th>Peso</th><th style="width:30%">Avance</th><th>Fin</th><th></th></tr></thead><tbody>
     ${p.hijos.map((h) => `<tr><td>${esc(h.nombre)}</td><td>${h.peso}</td><td>${barra(h.avance, h._c.sem)}<span class="small">${pct(h.avance)}</span></td><td class="small">${fecha(h.fin)}</td><td>${dot(h._c.sem)}</td></tr>`).join('')}
     </tbody></table>`;
