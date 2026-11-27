@@ -22,4 +22,4 @@ Fecha de corte simulada: 27/11/2026. Umbrales en `datos-pei.json → config`.
 
 **Semáforos:** el de *resultado* (insignia con contorno, diana y cuadro) solo aparece en objetivos estratégicos e indicadores; el de *ejecución* (insignia sólida, punto redondo y barra) en ejes, objetivos, estrategias, proyectos y programas.
 
-**Captura de avances y pesos:** en el detalle de cada eje se pueden capturar avances y cambiar el peso de cualquier elemento. Los cambios se guardan solo en el navegador de quien los hace (localStorage): sobreviven a recargar la página, pero nadie más los ve. Se borran con "Restablecer demo".
+**Captura de avances y pesos:** en el detalle de cada eje y en la ventana de cada programa (PTCI, PTAR, PASM) se pueden capturar avances y cambiar el peso de cualquier elemento o rama. En el PTAR, cada "Riesgo N" muestra el nombre completo del riesgo al pasar el cursor y, al hacer clic, abre su ficha. Los cambios se guardan solo en el navegador de quien los hace (localStorage): sobreviven a recargar la página, pero nadie más los ve. Se borran con "Restablecer demo".

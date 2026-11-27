@@ -259,7 +259,7 @@ function renderNav(activo) {
   if (r) r.onclick = restablecerDemo;
 }
 function modalGuia() {
-  $('#modalTitulo').textContent = '¿Cómo leer esta maqueta?';
+  tamModal(false); $('#modalTitulo').textContent = '¿Cómo leer esta maqueta?';
   $('#modalCuerpo').innerHTML = `
     <h3 class="h6">1. Origen de cada dato</h3>
     <table class="table table-sm small align-middle">
@@ -425,24 +425,105 @@ function paginaTablero() {
   };
   renderFiltros(() => { renderNav('tablero'); pintar(); });
   $('#leyenda').innerHTML = leyenda();
+  window._repintarTablero = () => { renderNav('tablero'); pintar(); };
   pintar();
 }
 
+const tamModal = (xl) => { const d = document.querySelector('#modal .modal-dialog'); if (d) d.classList.toggle('modal-xl', xl); };
+let programaAbierto = null;
+let ramaEditando = null;
 function modalPrograma(id) {
+  programaAbierto = id;
   const p = D.programas.find((x) => x.id === id);
   const c = calc(p, false);
-  $('#modalTitulo').textContent = `${p.clave} — ${p.nombre}`;
+  const W = p.hijos.reduce((a, h) => a + (h.peso || 0), 0);
+  const nombreRama = (h) => {
+    const m = h.nombre.match(/^(.*)Riesgo (\d+)$/);
+    if (!m) return esc(h.nombre);
+    const r = D.riesgos.find((x) => x.numero === Number(m[2]));
+    return `${esc(m[1])}<a href="#" class="link-riesgo" data-riesgo="${r.numero}" data-bs-toggle="tooltip" data-bs-title="${esc('Riesgo ' + r.numero + ': ' + r.descripcion)}">Riesgo ${r.numero} <i class="fa-solid fa-circle-info small"></i></a>`;
+  };
+  const filaEdicion = (h) => `<tr class="table-light"><td colspan="6">
+      <div class="row g-2 align-items-end small">
+        <div class="col-6 col-md-2"><label class="form-label mb-0">Avance (%)</label><input type="number" min="0" max="100" class="form-control form-control-sm" id="rAv" value="${h.avance}"><div class="invalid-feedback">0 a 100</div></div>
+        <div class="col-6 col-md-2"><label class="form-label mb-0">Peso</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" id="rPeso" value="${h.peso}"><div class="invalid-feedback">≥ 0</div></div>
+        <div class="col-6 col-md-2"><label class="form-label mb-0">Fecha de corte</label><input type="date" class="form-control form-control-sm" id="rCorte" value="${D.meta.fecha_corte}"></div>
+        <div class="col-12 col-md-4"><label class="form-label mb-0">Justificación (obligatoria si cambia el avance)</label><input class="form-control form-control-sm" id="rJust"><div class="invalid-feedback">Escribe la justificación del cambio de avance.</div></div>
+        <div class="col-12 col-md-2 d-flex gap-1"><button class="btn btn-sm btn-primary flex-fill" id="rGuardar">Guardar</button><button class="btn btn-sm btn-outline-secondary" id="rCancelar">Cancelar</button></div>
+        <div class="col-12 text-muted"><i class="fa-solid fa-circle-info me-1"></i>Se guarda solo en este navegador. El % del programa se recalcula al guardar.</div>
+      </div></td></tr>`;
+  tamModal(true); $('#modalTitulo').textContent = `${p.clave} — ${p.nombre}`;
   $('#modalCuerpo').innerHTML = `
     <p class="mb-2">Avance ponderado: <strong>${pct(c.avance)}</strong> (esperado a la fecha ${pct(c.esperado)}) ${badgeSem(c.sem)}</p>
-    <p class="small text-muted">El % del programa se calcula con el promedio ponderado de sus ramas. Los pesos los define el gestor de la plataforma.</p>
-    <div class="fuentes mb-2">${F('ilus', 'ramas, pesos, avances y fechas')} ${F('calc', '% del programa = promedio ponderado')}</div>
-    <table class="table table-sm align-middle"><thead><tr><th>Rama</th><th>Peso</th><th style="width:30%">Avance</th><th>Fin</th><th></th></tr></thead><tbody>
-    ${p.hijos.map((h) => `<tr><td>${esc(h.nombre)}</td><td>${h.peso}</td><td>${barra(h.avance, h._c.sem)}<span class="small">${pct(h.avance)}</span></td><td class="small">${fecha(h.fin)}</td><td>${dot(h._c.sem)}</td></tr>`).join('')}
-    </tbody></table>`;
+    <p class="small text-muted mb-1">El % del programa es el promedio ponderado de sus ramas. Los pesos los define el gestor de la plataforma; aquí puedes capturar el avance y cambiar el peso de cada rama para probarlo.</p>
+    <div class="fuentes mb-2">${F('ilus', 'ramas, pesos, avances y fechas')} ${F('calc', '% del programa = promedio ponderado')}${p.id === 'PTAR' ? ' ' + F('pei', 'riesgos referidos: Tabla 5, p. 48') : ''}</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Rama</th><th>Peso</th><th style="width:28%">Avance</th><th>Fin</th><th></th><th></th></tr></thead><tbody>
+    ${p.hijos.map((h) => {
+      const ed = cambiosDemo[h.id];
+      const marca = ed ? ` <span class="badge text-bg-info" title="${esc([ed.avance !== undefined ? 'avance capturado' : '', ed.peso !== undefined ? 'peso cambiado' : ''].filter(Boolean).join(' y '))} por ti en esta demostración">tu cambio</span>` : '';
+      return `<tr><td>${nombreRama(h)}${marca}</td>
+        <td class="text-nowrap">${h.peso} <span class="small text-muted">(${W ? ((h.peso / W) * 100).toFixed(0) : 0} %)</span></td>
+        <td>${barra(h.avance, h._c.sem)}<span class="small">${pct(h.avance)}</span> <span class="small text-muted">esp. ${pct(h._c.esperado)}</span></td>
+        <td class="small text-nowrap">${fecha(h.fin)}</td><td>${dot(h._c.sem)}</td>
+        <td><button class="btn btn-sm btn-outline-primary text-nowrap" data-editar="${h.id}"><i class="fa-solid fa-pen me-1"></i>Capturar / peso</button></td></tr>
+        ${ramaEditando === h.id ? filaEdicion(h) : ''}`;
+    }).join('')}
+    </tbody></table></div>`;
+  document.querySelectorAll('#modalCuerpo [data-bs-toggle="tooltip"]').forEach((el) => bootstrap.Tooltip.getOrCreateInstance(el));
+  document.querySelectorAll('#modalCuerpo .link-riesgo').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); bootstrap.Tooltip.getOrCreateInstance(a).hide(); modalRiesgo(Number(a.dataset.riesgo)); }));
+  document.querySelectorAll('#modalCuerpo [data-editar]').forEach((b) => (b.onclick = () => { ramaEditando = ramaEditando === b.dataset.editar ? null : b.dataset.editar; modalPrograma(id); }));
+  const g = $('#rGuardar');
+  if (g) {
+    $('#rCancelar').onclick = () => { ramaEditando = null; modalPrograma(id); };
+    g.onclick = () => {
+      const h = p.hijos.find((x) => x.id === ramaEditando);
+      const av = Number($('#rAv').value), peso = Number($('#rPeso').value), just = $('#rJust').value.trim();
+      let ok = true;
+      if (isNaN(av) || av < 0 || av > 100) { $('#rAv').classList.add('is-invalid'); ok = false; }
+      if (isNaN(peso) || peso < 0) { $('#rPeso').classList.add('is-invalid'); ok = false; }
+      if (av !== h.avance && !just) { $('#rJust').classList.add('is-invalid'); ok = false; }
+      if (!ok) return;
+      const cambio = {};
+      if (peso !== h.peso) { h.peso = peso; cambio.peso = peso; }
+      if (av !== h.avance) {
+        h._orig = h._orig || { avance: h.avance, corte: h.corte };
+        const entrada = { valor: av, corte: $('#rCorte').value, autor: 'Gestor de la plataforma (demostración)', just, demo: true };
+        h._histDemo = (h._histDemo || []).concat([entrada]);
+        h.avance = av; h.corte = $('#rCorte').value;
+        Object.assign(cambio, { avance: av, corte: h.corte, hist: h._histDemo });
+      }
+      if (Object.keys(cambio).length) guardarCambio(h.id, cambio);
+      ramaEditando = null;
+      if (window._repintarTablero) window._repintarTablero();
+      modalPrograma(id);
+    };
+  }
+  bootstrap.Modal.getOrCreateInstance('#modal').show();
+}
+/* Detalle de un riesgo: reemplaza temporalmente la ventana del programa y permite volver */
+function modalRiesgo(num) {
+  const r = D.riesgos.find((x) => x.numero === num);
+  const color = { I: 'danger', II: 'warning', III: 'success', IV: 'info' };
+  const nombreQ = { I: 'I — atención inmediata', II: 'II', III: 'III', IV: 'IV' };
+  const rama = (D.programas.find((x) => x.id === 'PTAR') || { hijos: [] }).hijos.find((h) => new RegExp('Riesgo ' + num + '$').test(h.nombre));
+  tamModal(false); $('#modalTitulo').textContent = `Riesgo institucional ${r.numero}`;
+  $('#modalCuerpo').innerHTML = `
+    <p class="fs-6">${esc(r.descripcion)}</p>
+    <dl class="row small mb-2">
+      <dt class="col-5">Grado de impacto</dt><dd class="col-7">${r.impacto} de 10</dd>
+      <dt class="col-5">Probabilidad de ocurrencia</dt><dd class="col-7">${r.probabilidad} de 10</dd>
+      <dt class="col-5">Cuadrante</dt><dd class="col-7"><span class="badge text-bg-${color[r.cuadrante]}">${nombreQ[r.cuadrante]}</span></dd>
+      ${rama ? `<dt class="col-5">Acciones en el PTAR</dt><dd class="col-7">${pct(rama.avance)} de avance ${F('ilus')}</dd>` : ''}
+    </dl>
+    <div class="fuentes mb-3">${F('pei', 'descripción, impacto y probabilidad: Tabla 5, p. 48')} ${F('calc', 'cuadrante')}</div>
+    ${programaAbierto ? `<button class="btn btn-sm btn-outline-primary" id="btnVolverProg"><i class="fa-solid fa-arrow-left me-1"></i>Volver al ${esc(programaAbierto)}</button>` : ''}`;
+  const v = $('#btnVolverProg');
+  if (v) v.onclick = () => modalPrograma(programaAbierto);
   bootstrap.Modal.getOrCreateInstance('#modal').show();
 }
 function modalRiesgos() {
-  $('#modalTitulo').textContent = 'Riesgos institucionales 2025 (PEI, Tabla 5)';
+  programaAbierto = null;
+  tamModal(false); $('#modalTitulo').textContent = 'Riesgos institucionales 2025 (PEI, Tabla 5)';
   const color = { I: 'danger', II: 'warning', III: 'success', IV: 'info' };
   const celdas = [];
   for (let p = 10; p >= 1; p--) for (let i = 1; i <= 10; i++) {
@@ -649,7 +730,7 @@ function paginaAcuerdos() {
     $('#fReu').onchange = (e) => { sel.reunion = e.target.value; pintar(); };
     $('#fEst').onchange = (e) => { sel.estado = e.target.value; pintar(); };
     $('#btnNuevo').onclick = () => {
-      $('#modalTitulo').textContent = 'Registrar reunión y acuerdos';
+      tamModal(false); $('#modalTitulo').textContent = 'Registrar reunión y acuerdos';
       $('#modalCuerpo').innerHTML = `<p class="small text-muted">Vista de referencia del formulario (no guarda en la maqueta).</p>
         <div class="row g-2 small">
           <div class="col-md-6"><label class="form-label">Tipo de reunión</label><select class="form-select form-select-sm"><option>Reunión de Directores</option><option>Grupo estratégico</option><option>Grupo ampliado</option><option>COCODI</option><option>Junta Directiva</option></select></div>
@@ -680,7 +761,7 @@ function modalAcuerdo(id) {
   const a = D.acuerdos.find((x) => x.id === id);
   const reu = D.reuniones.find((r) => r.id === a.reunion);
   const [cls, txt] = EST_AC[estadoAcuerdo(a)];
-  $('#modalTitulo').textContent = `Acuerdo ${a.id}`;
+  tamModal(false); $('#modalTitulo').textContent = `Acuerdo ${a.id}`;
   $('#modalCuerpo').innerHTML = `<p>${esc(a.descripcion)}</p>
     <dl class="row small"><dt class="col-4">Reunión</dt><dd class="col-8">${esc(reu.nombre)} · ${fecha(reu.fecha)}</dd>
     <dt class="col-4">Responsable</dt><dd class="col-8">${esc(a.responsable)} (${esc(a.unidad)})</dd>
