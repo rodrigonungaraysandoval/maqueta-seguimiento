@@ -6,13 +6,12 @@ body { background: #f4f6f9; }
 .card-link:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12) !important; color: inherit; }
 .sem-dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; flex: 0 0 auto; vertical-align: middle; }
 .progress { height: .6rem; }
-canvas.spark { width: 100% !important; height: 40px !important; }
 .arbol-fila { cursor: pointer; }
 .toggle-ph { display: inline-block; width: 1.1rem; }
 .mapa-riesgos { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; aspect-ratio: 1; }
 .mapa-celda { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px; border-radius: 2px; }
 .resaltado { outline: 3px solid var(--conalep); }
-.seccion-titulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; font-weight: 600; }
+.seccion-titulo { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .05em; color: var(--conalep); font-weight: 700; border-left: 4px solid var(--conalep); padding-left: .5rem; margin-bottom: .75rem; }
 /* Origen de los datos */
 .fuentes { display: flex; flex-wrap: wrap; gap: .25rem; }
 .fuente { display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; line-height: 1.2; padding: .1rem .4rem; border-radius: .25rem; border: 1px solid; white-space: normal; vertical-align: middle; font-weight: 500; }
@@ -25,3 +24,25 @@ canvas.spark { width: 100% !important; height: 40px !important; }
 /* Semáforo de resultado: cuadro y contorno (distinto del de ejecución: punto redondo y sólido) */
 .sem-cuadro { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; vertical-align: middle; }
 .badge-res { background: #fff; }
+
+/* Interruptor "Mostrar origen de los datos": apagado oculta las etiquetas, salvo en la Iconografía */
+body:not(.ver-fuentes) .fuente, body:not(.ver-fuentes) .fuentes { display: none !important; }
+body:not(.ver-fuentes) .siempre .fuente { display: inline-flex !important; }
+/* Retroalimentación 02.12.2026 */
+.titulo-tablero { color: var(--conalep); font-weight: 700; }
+.oe-titulo { font-size: 1.15rem; font-weight: 700; color: var(--conalep); text-decoration: none; }
+.oe-titulo:hover { text-decoration: underline; }
+.oe-dato { background: #f4f6f9; border-radius: .4rem; padding: .3rem .2rem; }
+.oe-dato-lbl { font-size: .7rem; color: #6c757d; text-transform: uppercase; letter-spacing: .03em; }
+.oe-dato-val { font-weight: 700; font-size: 1rem; }
+.eje-titulo { font-weight: 700; color: var(--conalep); text-decoration: none; }
+.eje-titulo:hover { text-decoration: underline; }
+.eje-stats .stat { background: #eef3f8; border-radius: .5rem; padding: .4rem 0; }
+.eje-stats .stat-num { font-size: 1.6rem; font-weight: 800; color: var(--conalep); line-height: 1.1; }
+.eje-stats .stat-lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #495057; font-weight: 600; }
+.obj-chip { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid #dee2e6; border-radius: 2rem; padding: .15rem .6rem; font-size: .85rem; background: #fff; cursor: default; }
+.mec-card .progress { height: .45rem; }
+.mec-pendiente { background: #fafafa; }
+.oe-graf { height: 150px; }
+.ley-linea { display: inline-block; width: 16px; height: 0; border-top: 3px solid #1F4E79; vertical-align: middle; margin-right: .25rem; }
+.ley-meta { border-top: 3px dashed #e0a100; }

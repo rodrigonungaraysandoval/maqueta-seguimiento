@@ -4,7 +4,8 @@ Abrir `index.html` con doble clic (no necesita servidor). Requiere internet para
 
 | Archivo | Contenido |
 |---|---|
-| `index.html` | Tablero maestro: OB1–OB3, 4 ejes, PTCI/PTAR/PASM, riesgos, principales atrasos y acuerdos |
+| `index.html` | Tablero de control: OE1–OE3 (avance/resultado del año, línea base y metas, gráfica meta vs resultado), 4 ejes, 11 mecanismos transversales, gráficas de acuerdos (pastel) y atrasos (columna apilada) |
+| `objetivo.html?id=OE1` | Histórico de cada objetivo estratégico: gráfica meta vs resultado y tabla año por año donde el gestor captura metas y resultados de años anteriores |
 | `eje.html?id=eje-N` | Detalle de eje: árbol objetivos → estrategias → incisos, proyectos, detalle e historial, **captura de avance con recálculo** |
 | `indicadores.html` | 7 indicadores estratégicos con histórico 2021-2025 y metas 2026-2027 |
 | `acuerdos.html` | Acuerdos por reunión y estado; formulario de referencia para registrar reunión y acuerdos |
@@ -18,7 +19,7 @@ Abrir `index.html` con doble clic (no necesita servidor). Requiere internet para
 
 Fecha de corte simulada: 27/11/2026. Umbrales en `datos-pei.json → config`.
 
-**Etiquetas de origen:** cada dato muestra si viene del PEI (con página), de otro documento real, si es calculado por regla o si es ilustrativo. El botón "Cómo leer" de la barra superior explica etiquetas, semáforos e íconos.
+**Etiquetas de origen:** ocultas por defecto. Se activan con el interruptor "Mostrar origen de los datos" en "Iconografía del Tablero" (barra superior), que también explica semáforos e íconos.
 
 **Semáforos:** el de *resultado* (insignia con contorno, diana y cuadro) solo aparece en objetivos estratégicos e indicadores; el de *ejecución* (insignia sólida, punto redondo y barra) en ejes, objetivos, estrategias, proyectos y programas.
 

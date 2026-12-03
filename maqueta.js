@@ -37,7 +37,7 @@ const RES = {
   verde: { cls: 'success', txt: 'Cumple meta' }, azul: { cls: 'primary', txt: 'Supera meta' },
   amarillo: { cls: 'warning', txt: 'Cumple parcialmente' }, rojo: { cls: 'danger', txt: 'No cumple' }, gris: { cls: 'secondary', txt: 'Sin dato' },
 };
-const badgeRes = (s) => `<span class="badge badge-res border border-2 border-${RES[s].cls} text-${RES[s].cls === 'warning' ? 'warning-emphasis' : RES[s].cls}" title="Semáforo de resultado"><i class="fa-solid fa-bullseye me-1"></i>${RES[s].txt}</span>`;
+const badgeRes = (s, txt) => `<span class="badge badge-res border border-2 border-${RES[s].cls} text-${RES[s].cls === 'warning' ? 'warning-emphasis' : RES[s].cls}" title="Semáforo de resultado: ${RES[s].txt}"><i class="fa-solid fa-bullseye me-1"></i>${esc(txt || RES[s].txt)}</span>`;
 const dotRes = (s) => `<span class="sem-cuadro bg-${RES[s].cls}" title="Resultado: ${RES[s].txt}"></span>`;
 
 /* Origen de cada dato */
@@ -78,9 +78,22 @@ function aplicarCambios() {
   });
 }
 function restablecerDemo() {
-  try { localStorage.removeItem(DEMO_KEY); } catch (e) { /* nada */ }
+  try { localStorage.removeItem(DEMO_KEY); localStorage.removeItem(OE_KEY); } catch (e) { /* nada */ }
   location.reload();
 }
+/* Objetivos estratégicos: valores capturados por el gestor (solo en este navegador) */
+const OE_KEY = 'pcs_oe_v1';
+let oeDemo = {};
+try { oeDemo = JSON.parse(localStorage.getItem(OE_KEY) || '{}'); } catch (e) { oeDemo = {}; }
+function guardarOE() { try { localStorage.setItem(OE_KEY, JSON.stringify(oeDemo)); } catch (e) { /* memoria */ } }
+/* Interruptor "Mostrar origen de los datos" (apagado por defecto) */
+const FUENTES_KEY = 'pcs_ver_fuentes';
+function verFuentes() { try { return localStorage.getItem(FUENTES_KEY) === '1'; } catch (e) { return false; } }
+function aplicarVerFuentes(on) {
+  document.body.classList.toggle('ver-fuentes', on);
+  try { localStorage.setItem(FUENTES_KEY, on ? '1' : '0'); } catch (e) { /* nada */ }
+}
+const initTooltips = (root = document) => root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => bootstrap.Tooltip.getOrCreateInstance(el));
 const pasaFiltro = (n) => (!filtros.unidad || n.unidad === filtros.unidad) && (!filtros.responsable || n.responsable === filtros.responsable);
 
 /* ---------- motor de cálculo ---------- */
@@ -176,16 +189,38 @@ function resultado(ind) {
   return { valor, meta, sem, dev, ultimo, anioMeta, tendencia: valor === prev ? 'igual' : mejora ? 'mejora' : 'empeora' };
 }
 
-/* Acuerdos */
+const ANIO = HOY.getFullYear();
+function semResultado(valor, meta, sentido) {
+  if (valor === null || valor === undefined || meta === null || meta === undefined || isNaN(valor) || isNaN(meta) || valor === 0) return 'gris';
+  const dev = ((sentido === 'desc' ? meta / valor : valor / meta) - 1) * 100;
+  if (dev > CFG.resultado.parcial) return 'azul';
+  if (dev >= -CFG.resultado.cumplido) return 'verde';
+  if (dev >= -CFG.resultado.parcial) return 'amarillo';
+  return 'rojo';
+}
+/* Mezcla los datos del PEI con lo capturado por el gestor */
+function datosOE(o) {
+  const ind = D.indicadores.find((i) => i.clave === o.indicador);
+  const d = oeDemo[o.clave] || {};
+  const actual = Object.assign({}, o.actual, d.actual || {});
+  const resultados = Object.assign({}, ind.historico, d.resultados || {});
+  const metas = Object.assign({}, d.metas || {}, ind.metas);
+  return { ind, actual, resultados, metas, capturado: d };
+}
+const valorOE = (v, u) => (v === null || v === undefined || v === '' || isNaN(v) ? '—' : num(Number(v), u));
+
+/* Acuerdos: cinco estados */
 function estadoAcuerdo(a) {
   if (a.estado === 'cumplido') return a.cumplimiento <= a.compromiso ? 'a_tiempo' : 'tarde';
   if (a.estado === 'cancelado') return 'cancelado';
-  return HOY > toDate(a.compromiso) ? 'vencido' : 'abierto';
+  if (HOY > toDate(a.compromiso)) return 'vencido';
+  return a.estado === 'en_proceso' ? 'en_proceso' : 'por_cumplir';
 }
 const EST_AC = {
-  a_tiempo: ['success', 'Cumplido a tiempo'], tarde: ['info', 'Cumplido tarde'],
-  vencido: ['danger', 'Vencido'], abierto: ['secondary', 'Abierto / en proceso'], cancelado: ['light', 'Cancelado'],
+  vencido: ['danger', 'Vencido', '#dc3545'], en_proceso: ['warning', 'En proceso', '#fd7e14'], por_cumplir: ['secondary', 'Por cumplir', '#6c8ebf'],
+  a_tiempo: ['success', 'Cumplido a tiempo', '#198754'], tarde: ['info', 'Cumplido a destiempo', '#8e44ad'], cancelado: ['light', 'Cancelado', '#ced4da'],
 };
+const TIPO_TXT = { objetivo: 'Objetivo', estrategia: 'Estrategia', linea: 'Acción', proyecto: 'Proyecto', componente: 'Mecanismo (rama)', acuerdo: 'Acuerdo' };
 const acuerdosFiltrados = () => D.acuerdos.filter((a) => (!filtros.unidad || a.unidad === filtros.unidad) && (!filtros.responsable || a.responsable === filtros.responsable));
 
 /* Atrasos (elementos rojos + acuerdos vencidos) */
@@ -193,6 +228,15 @@ function atrasos() {
   const out = [];
   const recorrer = (n, ruta) => {
     const lista = [...(n.hijos || []), ...(n.proyectos || [])];
+    if (lista.length && (n.tipo === 'objetivo' || n.tipo === 'estrategia') && pasaFiltro(n)) {
+      const c = n._c || calc(n);
+      if (c && c.sem === 'rojo') {
+        const vencido = HOY > toDate(c.fin);
+        out.push({ tipo: n.tipo, clave: n.clave, nombre: n.nombre, responsable: n.responsable, unidad: n.unidad, compromiso: c.fin,
+          dias: vencido ? Math.round((HOY - toDate(c.fin)) / DIA) : 0, avance: c.avance, esperado: c.esperado, ruta, id: n.id,
+          causa: vencido ? 'Fecha vencida' : 'Avance por debajo de lo esperado' });
+      }
+    }
     if (!lista.length) {
       if (!pasaFiltro(n)) return;
       const c = calc(n);
@@ -208,7 +252,7 @@ function atrasos() {
     }
     lista.forEach((h) => recorrer(h, n.tipo === 'eje' || n.tipo === 'programa' ? n.clave : ruta));
   };
-  [...D.ejes, ...D.programas].forEach((e) => recorrer(e, e.clave));
+  [...D.ejes, ...D.programas].forEach((e) => { calc(e, e.tipo !== 'programa'); recorrer(e, e.clave); });
   acuerdosFiltrados().forEach((a) => {
     if (estadoAcuerdo(a) === 'vencido') {
       out.push({
@@ -234,8 +278,8 @@ function renderNav(activo) {
   $('#nav').innerHTML = `
   <nav class="navbar navbar-expand-lg navbar-dark bg-conalep">
     <div class="container-fluid">
-      <a class="navbar-brand d-flex align-items-center gap-2" href="index.html"><i class="fa-solid fa-gauge-high"></i>
-        <span><strong>CONALEP Querétaro</strong> <span class="d-none d-md-inline fw-light">· Control y Seguimiento</span></span></a>
+      <span class="navbar-brand d-flex align-items-center gap-2"><i class="fa-solid fa-gauge-high"></i>
+        <span><strong>CONALEP Querétaro</strong> <span class="d-none d-md-inline fw-light">· Control y Seguimiento</span></span></span>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu"><span class="navbar-toggler-icon"></span></button>
       <div class="collapse navbar-collapse" id="menu">
         <ul class="navbar-nav me-auto">
@@ -244,23 +288,28 @@ function renderNav(activo) {
           ${link('acuerdos.html', 'acuerdos', 'fa-handshake', 'Acuerdos')}
           ${link('atrasos.html', 'atrasos', 'fa-clock', 'Atrasos', n ? ` <span class="badge text-bg-danger">${n}</span>` : '')}
         </ul>
-        <button class="btn btn-sm btn-light me-2" id="btnGuia"><i class="fa-solid fa-circle-info me-1"></i>Cómo leer</button>
-        ${Object.keys(cambiosDemo).length ? '<button class="btn btn-sm btn-outline-light me-3" id="btnReset" title="Borra los avances y pesos que capturaste en este navegador"><i class="fa-solid fa-rotate-left me-1"></i>Restablecer demo</button>' : ''}
+        <button class="btn btn-sm btn-light me-2" id="btnGuia"><i class="fa-solid fa-circle-info me-1"></i>Iconografía del Tablero</button>
+        ${Object.keys(cambiosDemo).length || Object.keys(oeDemo).length ? '<button class="btn btn-sm btn-outline-light me-3" id="btnReset" title="Borra los avances y pesos que capturaste en este navegador"><i class="fa-solid fa-rotate-left me-1"></i>Restablecer demo</button>' : ''}
         <span class="navbar-text small"><i class="fa-regular fa-calendar me-1"></i>Corte simulado: ${fecha(D.meta.fecha_corte)}
           <span class="ms-3"><i class="fa-solid fa-user-shield me-1"></i>Administrador (demo)</span></span>
       </div>
     </div>
   </nav>
   <div class="alert alert-warning rounded-0 mb-0 py-1 small text-center">
-    <i class="fa-solid fa-flask me-1"></i><strong>Maqueta para validación.</strong> ${esc(D.meta.aviso)} Cada dato lleva una etiqueta con su origen: ${F('pei')} ${F('doc')} ${F('calc')} ${F('ilus')}
+    <i class="fa-solid fa-flask me-1"></i><strong>Maqueta para validación.</strong> ${esc(D.meta.aviso)} Para ver de dónde sale cada cifra, activa "Mostrar origen de los datos" en <a href="#" id="lnkIcono" class="alert-link">Iconografía del Tablero</a>.
   </div>`;
   $('#btnGuia').onclick = modalGuia;
+  $('#lnkIcono').onclick = (ev) => { ev.preventDefault(); modalGuia(); };
   const r = $('#btnReset');
   if (r) r.onclick = restablecerDemo;
 }
 function modalGuia() {
-  tamModal(false); $('#modalTitulo').textContent = '¿Cómo leer esta maqueta?';
-  $('#modalCuerpo').innerHTML = `
+  tamModal(false); $('#modalTitulo').textContent = 'Iconografía del Tablero';
+  $('#modalCuerpo').innerHTML = `<div class="siempre">
+    <div class="form-check form-switch alert alert-light border py-2 ps-5">
+      <input class="form-check-input" type="checkbox" role="switch" id="swFuentes" ${verFuentes() ? 'checked' : ''}>
+      <label class="form-check-label" for="swFuentes"><strong>Mostrar origen de los datos</strong> en todo el tablero (etiquetas PEI, Documento real, Calculado, Ilustrativo).</label>
+    </div>
     <h3 class="h6">1. Origen de cada dato</h3>
     <table class="table table-sm small align-middle">
       <tr><td>${F('pei')}</td><td>Tomado tal cual del <strong>Programa Estatal Institucional CONALEP-QRO. 2025-2027</strong> (mayo 2026). La etiqueta indica la página.</td></tr>
@@ -270,7 +319,7 @@ function modalGuia() {
     </table>
     <h3 class="h6">2. Dos semáforos distintos</h3>
     <table class="table table-sm small align-middle">
-      <tr><td class="text-nowrap">${badgeRes('verde')} ${dotRes('verde')}</td><td><strong>Semáforo de RESULTADO</strong> (insignia con contorno, ícono de diana y cuadro). Solo en los objetivos estratégicos e indicadores. Responde: <em>¿el indicador va hacia su meta?</em> Compara el último dato real contra la meta del año: cumple (±5 %), supera (&gt;10 %), parcial (−5 a −10 %), no cumple (&lt;−10 %).</td></tr>
+      <tr><td class="text-nowrap">${badgeRes('verde')} ${dotRes('verde')}</td><td><strong>Semáforo de RESULTADO</strong> (insignia con contorno, ícono de diana y cuadro). Solo en los objetivos estratégicos e indicadores. Responde: <em>¿el indicador va hacia su meta?</em> La insignia dice si el dato es <strong>Avance</strong> (cifra parcial del año en curso) o <strong>Resultado</strong> (cifra de cierre), y su color compara ese dato contra la meta del año: cumple (±5 %), supera (&gt;10 %), parcial (−5 a −10 %), no cumple (&lt;−10 %).</td></tr>
       <tr><td class="text-nowrap">${badgeSem('verde')} ${dot('verde')}<div style="width:90px" class="mt-1">${barra(60, 'verde')}</div></td><td><strong>Semáforo de EJECUCIÓN</strong> (insignia sólida, ícono de persona corriendo, punto redondo y barra de avance). En ejes, objetivos, estrategias, proyectos y programas. Responde: <em>¿se está haciendo lo comprometido a tiempo?</em> Compara el avance real contra el esperado a la fecha: en tiempo (hasta 5 pts abajo), en riesgo (5 a 15 pts abajo), atrasado (más de 15 pts abajo o fecha vencida).</td></tr>
     </table>
     <h3 class="h6">3. Íconos de avance</h3>
@@ -280,7 +329,8 @@ function modalGuia() {
       <tr><td><i class="fa-solid fa-hourglass-end text-warning"></i></td><td>Dato con más de ${CFG.dias_dato_viejo} días sin actualizarse.</td></tr>
     </table>
     <h3 class="h6">4. Lo que puedes probar</h3>
-    <p class="small mb-0">En el detalle de cada eje puedes <strong>capturar avances</strong> y <strong>cambiar el peso</strong> de objetivos, estrategias e incisos para ver cómo se recalcula todo hacia arriba. Esos cambios se guardan <strong>solo en este navegador</strong> (nadie más los ve) y se borran con el botón "Restablecer demo" de la barra superior.</p>`;
+    <p class="small mb-0">Capturar el avance o resultado del año de cada objetivo estratégico y su histórico (metas y resultados de años anteriores); capturar avances y cambiar pesos en los ejes y en los mecanismos transversales. Los cambios se guardan <strong>solo en este navegador</strong> (nadie más los ve) y se borran con el botón "Restablecer demo" de la barra superior.</p></div>`;
+  $('#swFuentes').onchange = (e) => aplicarVerFuentes(e.target.checked);
   bootstrap.Modal.getOrCreateInstance('#modal').show();
 }
 function renderFiltros(onChange) {
@@ -303,76 +353,152 @@ function renderFiltros(onChange) {
   if (l) l.onclick = () => { filtros.unidad = ''; filtros.responsable = ''; guardarFiltros(); onChange(); renderFiltros(onChange); };
 }
 const leyenda = () => `<div class="card shadow-sm"><div class="card-body small">
-  <div class="mb-2"><strong>Semáforo de RESULTADO</strong> (objetivos estratégicos e indicadores; insignia con contorno ${badgeRes('verde')} y cuadro): ${dotRes('verde')} cumple meta (±5 %) · ${dotRes('azul')} supera meta (&gt;10 %) · ${dotRes('amarillo')} parcial (−5 a −10 %) · ${dotRes('rojo')} no cumple (&lt;−10 %)</div>
+  <div class="mb-2"><strong>Semáforo de RESULTADO</strong> (objetivos estratégicos e indicadores; insignia con contorno ${badgeRes('verde', 'Avance 2026')} y cuadro; dice si el dato es avance o resultado): ${dotRes('verde')} cumple meta (±5 %) · ${dotRes('azul')} supera meta (&gt;10 %) · ${dotRes('amarillo')} parcial (−5 a −10 %) · ${dotRes('rojo')} no cumple (&lt;−10 %)</div>
   <div class="mb-2"><strong>Semáforo de EJECUCIÓN</strong> (ejes, objetivos, estrategias, proyectos y programas; insignia sólida ${badgeSem('verde')}, punto redondo y barra): ${dot('verde')} en tiempo · ${dot('amarillo')} 5 a 15 pts abajo de lo esperado · ${dot('rojo')} más de 15 pts abajo o vencido · ${dot('gris')} sin iniciar</div>
   <div class="mb-2"><strong>Íconos:</strong> <i class="fa-solid fa-hand text-secondary"></i> avance capturado a mano · <i class="fa-solid fa-calculator text-primary"></i> avance calculado de sus hijos (promedio ponderado) · <i class="fa-solid fa-hourglass-end text-warning"></i> dato con más de ${CFG.dias_dato_viejo} días</div>
-  <div><strong>Origen del dato:</strong> ${F('pei')} Programa Estatal Institucional · ${F('doc')} otro documento o dato real · ${F('calc')} derivado por regla · ${F('ilus')} inventado para la demostración</div>
+  <div class="fuentes"><strong class="me-1">Origen del dato:</strong> ${F('pei')} Programa Estatal Institucional · ${F('doc')} otro documento o dato real · ${F('calc')} derivado por regla · ${F('ilus')} inventado para la demostración</div>
   </div></div>`;
 
 /* ---------- página: TABLERO ---------- */
+const etiquetasGrafica = {
+  id: 'etiquetas',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const pie = chart.config.type === 'pie';
+    const total = pie ? chart.data.datasets[0].data.reduce((x, y) => x + y, 0) : chart.data.datasets.reduce((x, d) => x + (d.data[0] || 0), 0);
+    if (!total) return;
+    chart.data.datasets.forEach((d, i) => {
+      const meta = chart.getDatasetMeta(i);
+      if (meta.hidden) return;
+      meta.data.forEach((el, j) => {
+        const v = d.data[j];
+        if (!v) return;
+        const p = ((v / total) * 100).toFixed(1).replace('.0', '');
+        let x, y;
+        if (pie) ({ x, y } = el.tooltipPosition());
+        else { x = el.x; y = (el.y + el.base) / 2; if (Math.abs(el.base - el.y) < 14) return; }
+        ctx.save();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (pie) { ctx.fillText(String(v), x, y - 7); ctx.fillText(p + ' %', x, y + 8); } else ctx.fillText(`${v} · ${p} %`, x, y);
+        ctx.restore();
+      });
+    });
+  },
+};
+const destruirGrafica = (id) => { if (window.Chart && Chart.getChart) { const g = Chart.getChart(id); if (g) g.destroy(); } };
+
+function tarjetaOE(o) {
+  const { ind, actual, resultados, metas } = datosOE(o);
+  const metaAct = metas[String(ANIO)];
+  const s = semResultado(Number(actual.valor), metaAct, ind.sentido);
+  const base = resultados[String(ANIO - 1)];
+  const sinMetasHist = [1, 2, 3, 4, 5].every((k) => (datosOE(o).capturado.metas || {})[String(ANIO - k)] === undefined);
+  return `<div class="col-md-4"><div class="card h-100 shadow-sm border-2 border-${RES[s].cls}">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <a class="oe-titulo" href="objetivo.html?id=${o.clave}"><span class="badge bg-conalep me-1">${o.clave}</span>${esc(o.titulo)}</a>
+        ${badgeRes(s, `${actual.tipo} ${actual.anio}`)}
+      </div>
+      <div class="d-flex align-items-end gap-2 mt-2">
+        <div class="display-6 fw-semibold">${valorOE(actual.valor, ind.unidad)}</div>
+        <div class="small text-muted pb-2">${esc(actual.tipo.toLowerCase())} al ${fecha(actual.corte)}</div>
+        <button class="btn btn-sm btn-outline-primary ms-auto mb-2" data-capturar-oe="${o.clave}" title="Capturar avance o resultado ${ANIO}"><i class="fa-solid fa-pen"></i></button>
+      </div>
+      <div class="row g-1 text-center oe-tres">
+        <div class="col-4"><div class="oe-dato"><div class="oe-dato-lbl">Línea base ${ANIO - 1}</div><div class="oe-dato-val">${valorOE(base, ind.unidad)}</div></div></div>
+        <div class="col-4"><div class="oe-dato"><div class="oe-dato-lbl">Meta ${ANIO}</div><div class="oe-dato-val">${valorOE(metaAct, ind.unidad)}</div></div></div>
+        <div class="col-4"><div class="oe-dato"><div class="oe-dato-lbl">Meta ${ANIO + 1}</div><div class="oe-dato-val">${valorOE(metas[String(ANIO + 1)], ind.unidad)}</div></div></div>
+      </div>
+      <div class="oe-graf mt-3"><canvas class="spark" data-oe="${o.clave}"></canvas></div>
+      <div class="small text-muted text-center mt-1"><span class="ley-linea ley-res"></span>Resultado <span class="ley-linea ley-meta ms-2"></span>Meta · ${ANIO - 5}–${ANIO}${sinMetasHist ? '<br><span class="text-warning-emphasis">Metas ' + (ANIO - 5) + '–' + (ANIO - 1) + ' por capturar</span>' : ''}</div>
+      <div class="fuentes mt-2">${F('pei', 'línea base y metas (pp. 38 y 51)')} ${F('ilus', actual.tipo.toLowerCase() + ' ' + actual.anio)} ${F('calc', 'semáforo')}</div>
+    </div>
+    <div class="card-footer bg-white text-end"><a href="objetivo.html?id=${o.clave}" class="btn btn-sm btn-outline-primary">Ver histórico <i class="fa-solid fa-arrow-right ms-1"></i></a></div>
+  </div></div>`;
+}
+function graficaOE(canvas, o, chica) {
+  const { ind, actual, resultados, metas } = datosOE(o);
+  const anios = [];
+  for (let a = ANIO - 5; a <= ANIO + (chica ? 0 : 1); a++) anios.push(String(a));
+  const res = anios.map((a) => (a === String(ANIO) ? (actual.valor === undefined ? null : Number(actual.valor)) : resultados[a] ?? null));
+  const met = anios.map((a) => (metas[a] === undefined ? null : Number(metas[a])));
+  const valores = [...res, ...met].filter((v) => v !== null && !isNaN(v));
+  const minV = Math.min(...valores), maxV = Math.max(...valores), margen = (maxV - minV) * 0.15 || Math.abs(maxV) * 0.05 || 1;
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: anios, datasets: [
+      { label: 'Resultado', data: res, borderColor: '#1F4E79', backgroundColor: '#1F4E79', borderWidth: chica ? 2.5 : 2, tension: 0.25, pointRadius: chica ? 3.5 : 3, spanGaps: true },
+      { label: 'Meta', data: met, borderColor: '#e0a100', backgroundColor: '#e0a100', borderWidth: 2, borderDash: [5, 4], tension: 0.25, pointRadius: chica ? 3.5 : 3, spanGaps: true },
+    ] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: chica ? { top: 4, right: 6 } : 0 },
+      plugins: { legend: { display: !chica, position: 'bottom', labels: { boxWidth: 10 } },
+        tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${num(c.parsed.y, ind.unidad)}` } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: chica ? 11 : 12 } } },
+        y: { suggestedMin: minV - margen, suggestedMax: maxV + margen, grid: { color: '#eef1f4' },
+          ticks: { maxTicksLimit: chica ? 4 : 6, font: { size: chica ? 10 : 12 }, callback: (v) => (ind.unidad === '%' ? v.toFixed(0) + '%' : v.toLocaleString('es-MX')) } },
+      } },
+  });
+}
+function abrirCapturaOE(clave, alGuardar) {
+  const o = D.objetivos_estrategicos.find((x) => x.clave === clave);
+  const { ind, actual } = datosOE(o);
+  $('#oeTitulo').textContent = `${o.clave} ${o.titulo}: avance o resultado ${ANIO}`;
+  $('#oeTipo').value = actual.tipo;
+  $('#oeValor').value = actual.valor ?? '';
+  $('#oeUnidad').textContent = ind.unidad;
+  $('#oeCorte').value = D.meta.fecha_corte;
+  $('#oeJust').value = '';
+  ['#oeValor', '#oeJust'].forEach((k) => $(k).classList.remove('is-invalid'));
+  $('#oeGuardar').onclick = () => {
+    const v = Number($('#oeValor').value), j = $('#oeJust').value.trim();
+    let ok = true;
+    if ($('#oeValor').value === '' || isNaN(v)) { $('#oeValor').classList.add('is-invalid'); ok = false; }
+    if (!j) { $('#oeJust').classList.add('is-invalid'); ok = false; }
+    if (!ok) return;
+    oeDemo[clave] = oeDemo[clave] || {};
+    oeDemo[clave].actual = { tipo: $('#oeTipo').value, anio: ANIO, valor: v, corte: $('#oeCorte').value, just: j };
+    guardarOE();
+    bootstrap.Modal.getOrCreateInstance('#modalOE').hide();
+    alGuardar();
+  };
+  bootstrap.Modal.getOrCreateInstance('#modalOE').show();
+}
+
 function paginaTablero() {
+  // El tablero principal no lleva filtros: siempre muestra todo
+  filtros.unidad = ''; filtros.responsable = '';
   renderNav('tablero');
   const pintar = () => {
     // Objetivos estratégicos
-    $('#obs').innerHTML = D.objetivos_estrategicos.map((o) => {
-      const ind = D.indicadores.find((i) => i.clave === o.indicador);
-      const r = resultado(ind);
-      const flecha = r.tendencia === 'mejora' ? 'fa-arrow-trend-up text-success' : r.tendencia === 'empeora' ? 'fa-arrow-trend-down text-danger' : 'fa-arrow-right text-secondary';
-      return `<div class="col-md-4"><a class="card h-100 card-link shadow-sm border-${SEM[r.sem].cls} border-2" href="indicadores.html#${ind.clave}">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-start">
-            <div><span class="badge bg-conalep me-1">${o.clave}</span><strong>${esc(o.titulo)}</strong></div>${badgeRes(r.sem)}
-          </div>
-          <div class="d-flex align-items-end gap-3 mt-2">
-            <div class="display-6 fw-semibold">${num(r.valor, ind.unidad)}</div>
-            <div class="small text-muted pb-2"><i class="fa-solid ${flecha} me-1"></i>dato ${r.ultimo}</div>
-          </div>
-          <div class="small">Meta ${r.anioMeta}: <strong>${num(r.meta, ind.unidad)}</strong> · Meta 2027: <strong>${num(o.meta_2027, ind.unidad)}</strong></div>
-          <canvas class="spark mt-2" height="40" data-ind="${ind.clave}"></canvas>
-          <div class="small text-muted mt-1 text-truncate" title="${esc(o.texto)}">${esc(o.texto)}</div>
-          <div class="fuentes mt-2">${F('pei', 'valor, histórico y meta ' + r.anioMeta + ' (pp. 38 y 51)')}
-            ${o.clave === 'OB1' ? F('pei', 'meta 2027 (p. 38)') : F('calc', 'meta 2027', o.clave === 'OB2' ? '3,548 + 24.1 % = 4,403 (el PEI da el porcentaje, p. 37)' : '18.5 % − 7.5 pts = 11.0 % (el PEI da la reducción, p. 37)')}
-            ${F('calc', 'semáforo', 'Regla propuesta: último dato real contra la meta del año en curso')}</div>
-        </div></a></div>`;
-    }).join('');
-    document.querySelectorAll('canvas.spark').forEach((c) => {
-      const ind = D.indicadores.find((i) => i.clave === c.dataset.ind);
-      const labels = [...Object.keys(ind.historico), ...Object.keys(ind.metas)];
-      new Chart(c, {
-        type: 'line',
-        data: { labels, datasets: [
-          { data: labels.map((a) => ind.historico[a] ?? null), borderColor: '#1F4E79', tension: 0.3, pointRadius: 2 },
-          { data: labels.map((a) => (a === '2025' ? ind.historico[a] : ind.metas[a] ?? null)), borderColor: '#9AA5B1', borderDash: [4, 3], pointRadius: 2, spanGaps: true },
-        ] },
-        options: { plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { display: false }, y: { display: false } }, responsive: true, maintainAspectRatio: false, animation: false },
-      });
-    });
+    $('#obs').innerHTML = D.objetivos_estrategicos.map(tarjetaOE).join('');
+    document.querySelectorAll('canvas.spark').forEach((c) => graficaOE(c, D.objetivos_estrategicos.find((o) => o.clave === c.dataset.oe), true));
+    document.querySelectorAll('[data-capturar-oe]').forEach((b) => (b.onclick = () => abrirCapturaOE(b.dataset.capturarOe, () => { renderNav('tablero'); pintar(); })));
 
     // Ejes
     const tarjetaEje = (e) => {
       const c = calc(e);
-      if (!c) return `<div class="card h-100"><div class="card-body text-muted">${esc(e.clave)} — sin elementos para este filtro</div></div>`;
       const nEst = e.hijos.reduce((a, o) => a + o.hijos.length, 0);
-      const extra = e.numero === 2 ? `<div class="small mt-2"><i class="fa-solid fa-bullseye me-1 text-secondary"></i>Metas numéricas de objetivos: <span class="badge text-bg-light border">por definir</span> <span class="text-muted">(el PEI no las incluye)</span></div>`
-        : e.numero === 4 ? `<div class="small mt-2"><i class="fa-solid fa-square-poll-vertical me-1 text-secondary"></i>Encuestas: ${D.encuestas.map((x) => `<span class="badge text-bg-light border" title="${esc(x.nombre)}">${x.clave}: sin dato</span>`).join(' ')} <span class="text-muted">(nombres: PEI p. 5; resultados por capturar)</span></div>` : '';
+      const extra = e.numero === 2 ? `<div class="small mt-2"><i class="fa-solid fa-bullseye me-1 text-secondary"></i>Metas numéricas de objetivos: <span class="badge text-bg-light border">por definir</span></div>`
+        : e.numero === 4 ? `<div class="small mt-2"><i class="fa-solid fa-square-poll-vertical me-1 text-secondary"></i>Encuestas: ${D.encuestas.map((x) => `<span class="badge text-bg-light border" data-bs-toggle="tooltip" data-bs-title="${esc(x.nombre)}">${x.clave}: sin dato</span>`).join(' ')}</div>` : '';
       return `<div class="card h-100 shadow-sm">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <a href="eje.html?id=${e.id}" class="fw-semibold text-decoration-none stretched-link-not">${esc(e.clave)}. ${esc(e.nombre)}</a>
+        <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+          <a href="eje.html?id=${e.id}" class="eje-titulo">${esc(e.clave)}. ${esc(e.nombre)}</a>
           ${badgeSem(c.sem)}
         </div>
         <div class="card-body">
-          <div class="d-flex align-items-center gap-3 mb-2">
+          <div class="d-flex align-items-center gap-3 mb-3">
             <div class="fs-3 fw-semibold">${pct(c.avance)}</div>
-            <div class="flex-grow-1">${barra(c.avance, c.sem)}<div class="small text-muted mt-1">Esperado a la fecha: ${pct(c.esperado)}</div></div>
+            <div class="flex-grow-1">${barra(c.avance, c.sem)}<div class="small text-muted mt-1">Esperado a la fecha: ${pct(c.esperado)}${c.atrasados ? ` · <span class="text-danger">${c.atrasados} atrasados</span>` : ''}</div></div>
           </div>
-          <ul class="list-unstyled small mb-2">
-            ${e.hijos.map((o) => o._c ? `<li class="d-flex align-items-center gap-2 py-1 border-bottom">${dot(o._c.sem)}<span class="text-truncate flex-grow-1" title="${esc(o.nombre)}"><strong>${o.clave}</strong> ${esc(o.nombre)}</span><span class="text-nowrap">${pct(o._c.avance)}</span></li>` : '').join('')}
-          </ul>
-          <div class="d-flex flex-wrap gap-2 small">
-            <span class="badge text-bg-light border">${e.hijos.length} objetivos</span>
-            <span class="badge text-bg-light border">${nEst} estrategias</span>
-            <span class="badge text-bg-light border">${e.proyectos.length} proyectos</span>
-            ${c.atrasados ? `<span class="badge text-bg-danger">${c.atrasados} atrasados</span>` : ''}
+          <div class="row g-2 text-center mb-3 eje-stats">
+            <div class="col-4"><div class="stat"><div class="stat-num">${e.hijos.length}</div><div class="stat-lbl">Objetivos</div></div></div>
+            <div class="col-4"><div class="stat"><div class="stat-num">${nEst}</div><div class="stat-lbl">Estrategias</div></div></div>
+            <div class="col-4"><div class="stat"><div class="stat-num">${e.proyectos.length}</div><div class="stat-lbl">Proyectos</div></div></div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            ${e.hijos.map((o) => `<span class="obj-chip" data-bs-toggle="tooltip" data-bs-title="${esc(o.clave + ' ' + o.nombre)}">${dot(o._c.sem)}<strong>${o.clave}</strong> ${pct(o._c.avance)}</span>`).join('')}
           </div>
           ${extra}
           <div class="fuentes mt-2">${F('pei', 'eje, objetivos, estrategias (pp. 39-45) y proyectos (p. 46)')} ${F('ilus', '% de avance, esperado y atrasos')}</div>
@@ -382,50 +508,123 @@ function paginaTablero() {
     };
     $('#ejes').innerHTML = D.ejes.map((e) => `<div class="col-lg-6">${tarjetaEje(e)}</div>`).join('');
 
-    // Programas
-    $('#programas').innerHTML = D.programas.map((p) => {
-      const c = calc(p, false);
-      return `<div class="card mb-3 shadow-sm card-link" role="button" data-prog="${p.id}">
-        <div class="card-body">
-          <div class="d-flex justify-content-between"><strong>${p.clave}</strong>${dot(c.sem)}</div>
-          <div class="small text-muted mb-2">${esc(p.nombre)}</div>
-          <div class="d-flex align-items-center gap-2"><span class="fs-4 fw-semibold">${pct(c.avance)}</span><div class="flex-grow-1">${barra(c.avance, c.sem)}</div></div>
-          <div class="small text-muted mt-1">${p.hijos.length} ramas · ${c.atrasados ? `<span class="text-danger">${c.atrasados} atrasadas</span>` : 'sin atrasos'}</div>
-          <div class="fuentes mt-2">${F('ilus', '% y ramas')}</div>
-        </div></div>`;
-    }).join('') + `<div class="card shadow-sm card-link" role="button" id="cardRiesgos"><div class="card-body">
-        <strong>Riesgos institucionales</strong><div class="small text-muted">10 riesgos del PEI · ${D.riesgos.filter((r) => r.cuadrante === 'I').length} en cuadrante I (atención inmediata)</div>
-        <div class="fuentes mt-2">${F('pei', 'Tabla 5, p. 48')}</div></div></div>`;
+    // Mecanismos transversales
+    $('#mecanismos').innerHTML = D.mecanismos.map((m) => {
+      const p = m.programa && D.programas.find((x) => x.id === m.programa);
+      if (p) {
+        const c = calc(p, false);
+        return `<div class="col-6"><div class="card h-100 shadow-sm mec-card"><div class="card-body p-2">
+          <div class="d-flex justify-content-between align-items-center"><strong>${esc(m.clave)}</strong>${dot(c.sem)}</div>
+          <div class="small text-muted text-truncate" data-bs-toggle="tooltip" data-bs-title="${esc(m.nombre)}">${esc(m.nombre)}</div>
+          <div class="d-flex align-items-center gap-2 mt-1"><span class="fs-5 fw-semibold">${pct(c.avance)}</span><div class="flex-grow-1">${barra(c.avance, c.sem)}</div></div>
+          <div class="small text-muted">${p.hijos.length} ramas${c.atrasados ? ` · <span class="text-danger">${c.atrasados} atrasadas</span>` : ''}</div>
+          <div class="fuentes mt-1">${F('ilus', '% y ramas')}</div>
+          <button class="btn btn-sm btn-outline-primary w-100 mt-2" data-prog="${p.id}">Ver detalle <i class="fa-solid fa-arrow-right ms-1"></i></button>
+        </div></div></div>`;
+      }
+      return `<div class="col-6"><div class="card h-100 shadow-sm mec-card mec-pendiente"><div class="card-body p-2">
+        <div class="d-flex justify-content-between align-items-center"><strong>${esc(m.clave)}</strong>${dot('gris')}</div>
+        <div class="small text-muted text-truncate">${esc(m.nombre || 'Nombre por confirmar')}</div>
+        <div class="mt-1"><span class="badge text-bg-light border">Medición por definir</span></div>
+        <button class="btn btn-sm btn-outline-secondary w-100 mt-2" data-mec="${esc(m.clave)}">Ver detalle <i class="fa-solid fa-arrow-right ms-1"></i></button>
+      </div></div></div>`;
+    }).join('');
     document.querySelectorAll('[data-prog]').forEach((el) => (el.onclick = () => modalPrograma(el.dataset.prog)));
-    $('#cardRiesgos').onclick = modalRiesgos;
+    document.querySelectorAll('[data-mec]').forEach((el) => (el.onclick = () => modalMecanismo(el.dataset.mec)));
 
-    // Acuerdos
+    // Acuerdos: gráfica de pastel
+    const orden = ['vencido', 'en_proceso', 'por_cumplir', 'a_tiempo', 'tarde'];
     const ac = acuerdosFiltrados();
-    const cuenta = (k) => ac.filter((a) => estadoAcuerdo(a) === k).length;
-    const cumplidos = cuenta('a_tiempo') + cuenta('tarde');
-    $('#acuerdos').innerHTML = `
-      <div class="d-flex flex-wrap align-items-center gap-4">
-        <div><i class="fa-solid fa-handshake fa-lg text-conalep me-2"></i><strong>Acuerdos</strong> <span class="text-muted small">(${ac.length} registrados)</span></div>
-        <div><span class="fs-5 fw-semibold">${cuenta('abierto')}</span> <span class="small text-muted">abiertos</span></div>
-        <div><span class="fs-5 fw-semibold text-danger">${cuenta('vencido')}</span> <span class="small text-muted">vencidos</span></div>
-        <div><span class="fs-5 fw-semibold text-success">${cuenta('a_tiempo')}</span> <span class="small text-muted">cumplidos a tiempo</span></div>
-        <div><span class="fs-5 fw-semibold text-info">${cuenta('tarde')}</span> <span class="small text-muted">cumplidos tarde</span></div>
-        <div><span class="fs-5 fw-semibold">${cumplidos ? Math.round((cuenta('a_tiempo') / cumplidos) * 100) : 0} %</span> <span class="small text-muted">cumplimiento en tiempo</span></div>
-        <a href="acuerdos.html" class="btn btn-sm btn-outline-primary ms-auto">Ver acuerdos <i class="fa-solid fa-arrow-right ms-1"></i></a>
-      </div>
-      <div class="fuentes mt-2">${F('doc', 'A1–A8: texto, responsable y fecha', 'Acuerdos de las Sesiones 1 y 2 de Planeación 2026 (presentaciones)')} ${F('ilus', 'estados de todos los acuerdos y la reunión de noviembre (A9–A13)')} ${F('calc', 'contadores y % en tiempo')}</div>`;
+    const cuentas = orden.map((k) => ac.filter((a) => estadoAcuerdo(a) === k).length);
+    destruirGrafica('grafAcuerdos');
+    new Chart($('#grafAcuerdos'), {
+      type: 'pie',
+      data: { labels: orden.map((k) => EST_AC[k][1]), datasets: [{ data: cuentas, backgroundColor: orden.map((k) => EST_AC[k][2]), borderColor: '#fff', borderWidth: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'right', labels: { generateLabels: (ch) => ch.data.labels.map((l, i) => ({ text: `${l} (${cuentas[i]})`, fillStyle: ch.data.datasets[0].backgroundColor[i], strokeStyle: '#fff', index: i })) } } } },
+      plugins: [etiquetasGrafica],
+    });
+    $('#resumenAc').innerHTML = `${ac.length} acuerdos registrados${F('doc', 'A1–A8: texto, responsable y fecha', 'Acuerdos de las Sesiones 1 y 2 de Planeación 2026 (presentaciones)')} ${F('ilus', 'estados y reuniones de octubre y noviembre')}`;
 
-    // Top atrasos
+    // Atrasos: columna apilada por tipo
     const at = atrasos();
-    $('#topAtrasos').innerHTML = at.length ? at.slice(0, 5).map((a) => `<li class="list-group-item small">
-        <div class="d-flex justify-content-between"><span class="fw-semibold">${esc(a.responsable)}</span><span class="text-danger text-nowrap">${a.dias ? a.dias + ' días' : 'bajo lo esperado'}</span></div>
-        <div class="text-truncate" title="${esc(a.nombre)}">${a.tipo === 'acuerdo' ? '<i class="fa-solid fa-handshake me-1 text-secondary"></i>' : ''}${esc(a.clave)} ${esc(a.nombre)}</div></li>`).join('')
-      + `<li class="list-group-item d-flex justify-content-between align-items-center">${F('ilus', 'derivado de avances y estados ilustrativos')}<a href="atrasos.html" class="small">Ver los ${at.length} <i class="fa-solid fa-arrow-right ms-1"></i></a></li>`
-      : '<li class="list-group-item small text-muted">Sin atrasos para este filtro.</li>';
+    const tipos = [['estrategia', 'Estrategias', '#ed7d31'], ['acuerdo', 'Acuerdos', '#1f5f8b'], ['linea', 'Acciones', '#2e7d32'], ['objetivo', 'Objetivos', '#29a3d6']];
+    const nT = tipos.map(([k]) => at.filter((a) => a.tipo === k).length);
+    destruirGrafica('grafAtrasos');
+    new Chart($('#grafAtrasos'), {
+      type: 'bar',
+      data: { labels: ['Atrasos'], datasets: tipos.map(([, l, col], i) => ({ label: `${l} (${nT[i]})`, data: [nT[i]], backgroundColor: col, barPercentage: 0.55 })) },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, scales: { x: { stacked: true, display: false }, y: { stacked: true, display: false } },
+        plugins: { legend: { position: 'right', reverse: true } } },
+      plugins: [etiquetasGrafica],
+    });
+    const fuera = at.filter((a) => !tipos.some(([k]) => k === a.tipo)).length;
+    $('#resumenAt').innerHTML = `${nT.reduce((x, y) => x + y, 0)} atrasos en objetivos, estrategias, acciones y acuerdos${fuera ? ` · ${fuera} más en proyectos y mecanismos (no incluidos en la gráfica)` : ''} ${F('ilus', 'derivado de avances y estados ilustrativos')}`;
+    initTooltips();
   };
-  renderFiltros(() => { renderNav('tablero'); pintar(); });
   $('#leyenda').innerHTML = leyenda();
   window._repintarTablero = () => { renderNav('tablero'); pintar(); };
+  pintar();
+}
+function modalMecanismo(clave) {
+  const m = D.mecanismos.find((x) => x.clave === clave);
+  tamModal(false); $('#modalTitulo').textContent = m.clave;
+  $('#modalCuerpo').innerHTML = `<p><strong>${esc(m.nombre || 'Nombre por confirmar')}</strong></p>
+    <div class="alert alert-light border small mb-0"><i class="fa-solid fa-circle-info me-1"></i>Este mecanismo transversal está <strong>pendiente de definir</strong> con el equipo de Planeación: qué se mide (avance de un programa, resultados de indicadores o plan de trabajo de un área), con qué ramas y quién lo captura. En cuanto se defina, tendrá el mismo detalle que PTAR, PTCI y PASM.</div>`;
+  bootstrap.Modal.getOrCreateInstance('#modal').show();
+}
+
+/* ---------- página: HISTÓRICO DE UN OBJETIVO ESTRATÉGICO ---------- */
+function paginaObjetivo() {
+  renderNav('tablero');
+  const o = D.objetivos_estrategicos.find((x) => x.clave === params.get('id')) || D.objetivos_estrategicos[0];
+  document.title = `${o.clave} ${o.titulo} — Maqueta CONALEP`;
+  const pintar = () => {
+    const { ind, actual, resultados, metas, capturado } = datosOE(o);
+    const metaAct = metas[String(ANIO)];
+    const s = semResultado(Number(actual.valor), metaAct, ind.sentido);
+    $('#oeEncabezado').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
+        <a href="index.html" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-arrow-left"></i></a>
+        <h1 class="h4 mb-0"><span class="badge bg-conalep me-2">${o.clave}</span>${esc(o.titulo)}</h1>${badgeRes(s, `${actual.tipo} ${actual.anio}`)}
+        <button class="btn btn-sm btn-primary ms-auto" data-capturar-oe="${o.clave}"><i class="fa-solid fa-pen me-1"></i>Capturar ${actual.tipo.toLowerCase()} ${ANIO}</button></div>
+      <p class="mt-2 mb-1">${esc(o.texto)}</p>
+      <div class="small text-muted">Indicador: ${esc(ind.nombre)} · ${ind.sentido === 'desc' ? 'menor es mejor' : 'mayor es mejor'} · Meta 2027 del objetivo: ${num(o.meta_2027, ind.unidad)}</div>
+      <div class="fuentes mt-2">${F('pei', 'objetivo y meta 2027 (p. 37), resultados 2021-2025 (p. 51), metas 2026-2027 (p. 38)')} ${F('ilus', actual.tipo.toLowerCase() + ' ' + ANIO)}</div>`;
+    destruirGrafica('grafOE');
+    graficaOE($('#grafOE'), o, false);
+    const filas = [];
+    for (let a = ANIO - 5; a <= ANIO + 1; a++) {
+      const k = String(a);
+      const esActual = a === ANIO, esFuturo = a > ANIO, pasado = a < ANIO;
+      const met = metas[k], res = esActual ? actual.valor : resultados[k];
+      const sem = esFuturo ? null : semResultado(Number(res), met === undefined ? undefined : Number(met), ind.sentido);
+      const metaCap = (capturado.metas || {})[k] !== undefined, resCap = (capturado.resultados || {})[k] !== undefined;
+      const origenMeta = pasado ? (metaCap ? F('ilus', 'capturada en la demo') : '<span class="small text-warning-emphasis">por capturar</span>') : F('pei', 'p. 38');
+      const origenRes = esFuturo ? '' : esActual ? F('ilus', actual.tipo.toLowerCase()) : resCap ? F('ilus', 'modificado en la demo') : F('pei', 'p. 51');
+      const cumpl = !esFuturo && met !== undefined && res !== undefined && res !== null && !isNaN(res)
+        ? ((ind.sentido === 'desc' ? Number(met) / Number(res) : Number(res) / Number(met)) * 100).toFixed(1) + ' %' : '—';
+      filas.push(`<tr class="${esActual ? 'table-primary' : ''}">
+        <td class="fw-semibold">${k}${esActual ? ' <span class="badge text-bg-primary">en curso</span>' : ''}</td>
+        <td>${pasado ? `<input type="number" step="any" class="form-control form-control-sm" data-meta="${k}" value="${met ?? ''}" placeholder="Capturar">` : valorOE(met, ind.unidad)} <div class="mt-1">${origenMeta}</div></td>
+        <td>${pasado ? `<input type="number" step="any" class="form-control form-control-sm" data-res="${k}" value="${res ?? ''}">` : esActual ? `${valorOE(res, ind.unidad)} <span class="small text-muted">(${esc(actual.tipo.toLowerCase())})</span>` : '—'} <div class="mt-1">${origenRes}</div></td>
+        <td>${cumpl}</td><td>${sem ? dotRes(sem) + ' <span class="small">' + RES[sem].txt + '</span>' : '<span class="small text-muted">—</span>'}</td></tr>`);
+    }
+    $('#tablaOE').innerHTML = filas.join('');
+    document.querySelectorAll('[data-capturar-oe]').forEach((b) => (b.onclick = () => abrirCapturaOE(b.dataset.capturarOe, () => { renderNav('tablero'); pintar(); })));
+  };
+  $('#btnGuardarHist').onclick = () => {
+    const { ind } = datosOE(o);
+    const d = oeDemo[o.clave] = oeDemo[o.clave] || {};
+    d.metas = d.metas || {}; d.resultados = d.resultados || {};
+    document.querySelectorAll('[data-meta]').forEach((i) => { if (i.value !== '') d.metas[i.dataset.meta] = Number(i.value); else delete d.metas[i.dataset.meta]; });
+    document.querySelectorAll('[data-res]').forEach((i) => {
+      const k = i.dataset.res;
+      if (i.value !== '' && Number(i.value) !== ind.historico[k]) d.resultados[k] = Number(i.value); else delete d.resultados[k];
+    });
+    guardarOE(); renderNav('tablero'); pintar();
+    const t = $('#toast'); t.querySelector('.toast-body').textContent = 'Histórico guardado en este navegador. La gráfica y el tablero ya lo reflejan.';
+    bootstrap.Toast.getOrCreateInstance(t).show();
+  };
+  $('#leyenda').innerHTML = leyenda();
   pintar();
 }
 
@@ -457,6 +656,7 @@ function modalPrograma(id) {
     <p class="mb-2">Avance ponderado: <strong>${pct(c.avance)}</strong> (esperado a la fecha ${pct(c.esperado)}) ${badgeSem(c.sem)}</p>
     <p class="small text-muted mb-1">El % del programa es el promedio ponderado de sus ramas. Los pesos los define el gestor de la plataforma; aquí puedes capturar el avance y cambiar el peso de cada rama para probarlo.</p>
     <div class="fuentes mb-2">${F('ilus', 'ramas, pesos, avances y fechas')} ${F('calc', '% del programa = promedio ponderado')}${p.id === 'PTAR' ? ' ' + F('pei', 'riesgos referidos: Tabla 5, p. 48') : ''}</div>
+    ${p.id === 'PTAR' ? '<button class="btn btn-sm btn-outline-secondary mb-2" id="btnMapaRiesgos"><i class="fa-solid fa-table-cells me-1"></i>Ver mapa de los 10 riesgos institucionales</button>' : ''}
     <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Rama</th><th>Peso</th><th style="width:28%">Avance</th><th>Fin</th><th></th><th></th></tr></thead><tbody>
     ${p.hijos.map((h) => {
       const ed = cambiosDemo[h.id];
@@ -470,6 +670,8 @@ function modalPrograma(id) {
     }).join('')}
     </tbody></table></div>`;
   document.querySelectorAll('#modalCuerpo [data-bs-toggle="tooltip"]').forEach((el) => bootstrap.Tooltip.getOrCreateInstance(el));
+  const bm = $('#btnMapaRiesgos');
+  if (bm) bm.onclick = modalRiesgos;
   document.querySelectorAll('#modalCuerpo .link-riesgo').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); bootstrap.Tooltip.getOrCreateInstance(a).hide(); modalRiesgo(Number(a.dataset.riesgo)); }));
   document.querySelectorAll('#modalCuerpo [data-editar]').forEach((b) => (b.onclick = () => { ramaEditando = ramaEditando === b.dataset.editar ? null : b.dataset.editar; modalPrograma(id); }));
   const g = $('#rGuardar');
@@ -750,7 +952,7 @@ function paginaAcuerdos() {
       return `<tr role="button" data-ac="${a.id}"><td class="small text-nowrap">${a.id}</td><td>${esc(a.descripcion)}${a.externo ? ' <span class="badge text-bg-dark">externo</span>' : ''}</td>
         <td class="small">${esc(a.responsable)}</td><td class="small text-nowrap">${esc(reu.nombre)}</td><td class="small text-nowrap">${fecha(a.compromiso)}</td>
         <td><span class="badge text-bg-${cls}">${txt}</span>${dias ? `<div class="small text-danger">${dias} días</div>` : ''}</td>
-        <td class="fuentes">${a.reunion === 'R3' ? F('ilus', 'todo') : F('doc', 'texto, resp. y fecha') + ' ' + F('ilus', 'estado')}</td></tr>`;
+        <td class="fuentes">${['R3', 'R4'].includes(a.reunion) ? F('ilus', 'todo') : F('doc', 'texto, resp. y fecha') + ' ' + F('ilus', 'estado')}</td></tr>`;
     }).join('') || '<tr><td colspan="7" class="text-muted small">Sin acuerdos para los filtros seleccionados.</td></tr>';
     document.querySelectorAll('[data-ac]').forEach((tr) => (tr.onclick = () => modalAcuerdo(tr.dataset.ac)));
   };
@@ -768,7 +970,7 @@ function modalAcuerdo(id) {
     <dt class="col-4">Fecha compromiso</dt><dd class="col-8">${fecha(a.compromiso)}</dd>
     <dt class="col-4">Estado</dt><dd class="col-8"><span class="badge text-bg-${cls}">${txt}</span>${a.cumplimiento ? ` · cumplido el ${fecha(a.cumplimiento)}` : ''}</dd>
     <dt class="col-4">Minuta</dt><dd class="col-8"><i class="fa-regular fa-file-pdf me-1"></i>Minuta ${esc(reu.nombre)}.pdf <span class="text-muted">(ejemplo)</span></dd></dl>
-    <div class="fuentes mb-2">${a.reunion === 'R3' ? F('ilus', 'acuerdo y reunión inventados') : F('doc', 'texto, responsable y fecha: presentación de la ' + reu.nombre) + ' ' + F('ilus', 'estado y seguimiento')}</div>
+    <div class="fuentes mb-2">${['R3', 'R4'].includes(a.reunion) ? F('ilus', 'acuerdo y reunión inventados') : F('doc', 'texto, responsable y fecha: presentación de la ' + reu.nombre) + ' ' + F('ilus', 'estado y seguimiento')}</div>
     <h3 class="h6">Seguimiento ${F('ilus')}</h3>
     <ul class="list-group list-group-flush small">
       <li class="list-group-item px-0"><strong>${fecha(reu.fecha)}</strong> · Acuerdo registrado y notificado por correo con recordatorio de calendario.</li>
@@ -794,7 +996,7 @@ function paginaAtrasos() {
     $('#resumenAt').innerHTML = `<strong>${at.length}</strong> elementos y acuerdos atrasados al ${fecha(D.meta.fecha_corte)} · <strong>${at.filter((a) => a.dias > 0).length}</strong> con fecha vencida · <strong>${at.filter((a) => a.externo).length}</strong> por dependencia externa
       <div class="fuentes mt-1">${F('ilus', 'todos los atrasos se derivan de avances, fechas y estados ilustrativos')} ${F('pei', 'nombres de estrategias, incisos y proyectos')} ${F('doc', 'textos de los acuerdos A1–A8')}</div>`;
     $('#tablaAt').innerHTML = at.map((a) => `<tr>
-      <td class="small text-nowrap"><span class="badge text-bg-light border">${esc(a.tipo)}</span></td>
+      <td class="small text-nowrap"><span class="badge text-bg-light border">${esc(TIPO_TXT[a.tipo] || a.tipo)}</span></td>
       <td>${(() => { const ej = D.ejes.find((e) => e.clave === a.ruta); return a.id && ej ? `<a href="eje.html?id=${ej.id}">${esc(a.clave)}</a>` : a.tipo === 'acuerdo' ? `<a href="acuerdos.html">${esc(a.clave)}</a>` : esc(a.clave); })()} ${esc(a.nombre)}<div class="small text-muted">${esc(a.ruta || '')}</div></td>
       <td class="small">${esc(a.responsable)}</td><td class="small">${esc(a.unidad)}</td><td class="small text-nowrap">${fecha(a.compromiso)}</td>
       <td class="text-nowrap">${a.dias ? `<strong class="text-danger">${a.dias}</strong>` : '<span class="small text-muted">—</span>'}</td>
@@ -809,6 +1011,7 @@ function paginaAtrasos() {
 /* ---------- arranque ---------- */
 document.addEventListener('DOMContentLoaded', () => {
   aplicarCambios();
+  aplicarVerFuentes(verFuentes());
   const p = document.body.dataset.page;
-  ({ tablero: paginaTablero, eje: paginaEje, indicadores: paginaIndicadores, acuerdos: paginaAcuerdos, atrasos: paginaAtrasos }[p] || (() => {}))();
+  ({ tablero: paginaTablero, objetivo: paginaObjetivo, eje: paginaEje, indicadores: paginaIndicadores, acuerdos: paginaAcuerdos, atrasos: paginaAtrasos }[p] || (() => {}))();
 });

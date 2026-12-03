@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tablero maestro — Maqueta CONALEP Querétaro</title>
+<title>Tablero de control — Maqueta CONALEP Querétaro</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="maqueta.css">
@@ -12,27 +12,46 @@
 <body data-page="tablero">
 <div id="nav"></div>
 <main class="container-fluid py-3">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h4 mb-0">Tablero de control maestro <span class="text-muted fs-6">PEI 2025-2027</span></h1>
-    <div id="filtros"></div>
-  </div>
-  <div class="seccion-titulo mb-2">Objetivos estratégicos · resultado contra meta del año</div>
+  <h1 class="h3 mb-3 titulo-tablero">Tablero de control <span class="text-muted fs-6 fw-normal">PEI 2025-2027</span></h1>
+  <h2 class="seccion-titulo">Objetivos estratégicos</h2>
   <div class="row g-3 mb-4" id="obs"></div>
   <div class="row g-3">
-    <div class="col-xl-9">
-      <div class="seccion-titulo mb-2">Ejes estratégicos · avance de ejecución</div>
+    <div class="col-xl-8">
+      <h2 class="seccion-titulo">Ejes estratégicos</h2>
       <div class="row g-3" id="ejes"></div>
     </div>
-    <div class="col-xl-3">
-      <div class="seccion-titulo mb-2">Control interno y mejora</div>
-      <div id="programas"></div>
-      <div class="seccion-titulo mt-4 mb-2">Principales atrasos</div>
-      <ul class="list-group shadow-sm" id="topAtrasos"></ul>
+    <div class="col-xl-4">
+      <h2 class="seccion-titulo">Mecanismos transversales</h2>
+      <div class="row g-2" id="mecanismos"></div>
     </div>
   </div>
-  <div class="card shadow-sm mt-4"><div class="card-body" id="acuerdos"></div></div>
+  <div class="row g-3 mt-2">
+    <div class="col-lg-6"><div class="card h-100 shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center"><h2 class="seccion-titulo mb-0">Acuerdos</h2>
+        <a href="acuerdos.html" class="btn btn-sm btn-outline-primary">Ver detalle <i class="fa-solid fa-arrow-right ms-1"></i></a></div>
+      <div class="card-body"><div style="height:280px"><canvas id="grafAcuerdos"></canvas></div><div class="small text-muted mt-2 d-flex flex-wrap gap-2 align-items-center" id="resumenAc"></div></div>
+    </div></div>
+    <div class="col-lg-6"><div class="card h-100 shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center"><h2 class="seccion-titulo mb-0">Atrasos</h2>
+        <a href="atrasos.html" class="btn btn-sm btn-outline-primary">Ver detalle <i class="fa-solid fa-arrow-right ms-1"></i></a></div>
+      <div class="card-body"><div style="height:280px"><canvas id="grafAtrasos"></canvas></div><div class="small text-muted mt-2 d-flex flex-wrap gap-2 align-items-center" id="resumenAt"></div></div>
+    </div></div>
+  </div>
   <div class="mt-3" id="leyenda"></div>
 </main>
+<div class="modal fade" id="modalOE" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="oeTitulo">Capturar</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><div class="row g-2">
+    <div class="col-6"><label class="form-label small">Tipo de dato</label><select class="form-select" id="oeTipo"><option>Avance</option><option>Resultado</option></select>
+      <div class="form-text">Avance: cifra parcial del año en curso. Resultado: cifra de cierre.</div></div>
+    <div class="col-6"><label class="form-label small">Valor (<span id="oeUnidad"></span>)</label><input type="number" step="any" class="form-control" id="oeValor"><div class="invalid-feedback">Captura un número.</div></div>
+    <div class="col-6"><label class="form-label small">Fecha de corte</label><input type="date" class="form-control" id="oeCorte"></div>
+    <div class="col-12"><label class="form-label small">Justificación o fuente del dato (obligatoria)</label><textarea class="form-control" rows="2" id="oeJust"></textarea><div class="invalid-feedback">La justificación es obligatoria.</div></div>
+  </div></div>
+  <div class="modal-footer"><div class="small text-muted me-auto"><i class="fa-solid fa-circle-info me-1"></i>Se guarda solo en este navegador.</div>
+    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="oeGuardar">Guardar</button></div>
+</div></div></div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast text-bg-success" id="toast"><div class="toast-body"></div></div></div>
 <div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="modalTitulo"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
   <div class="modal-body" id="modalCuerpo"></div></div></div></div>

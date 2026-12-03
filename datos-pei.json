@@ -44,24 +44,42 @@
   ],
   "objetivos_estrategicos": [
     {
-      "clave": "OB1",
+      "clave": "OE1",
       "titulo": "Eficiencia Terminal",
+      "actual": {
+        "tipo": "Avance",
+        "anio": 2026,
+        "valor": 66.2,
+        "corte": "2026-11-27"
+      },
       "texto": "Incrementar en un 15.8 % la Eficiencia Terminal de la Generación 2024-2027 con relación a la Generación 2018-2021.",
       "indicador": "IE1",
       "linea_base": "51.2 % (Gen. 2018-2021)",
       "meta_2027": 67.0
     },
     {
-      "clave": "OB2",
+      "clave": "OE2",
       "titulo": "Matrícula",
+      "actual": {
+        "tipo": "Avance",
+        "anio": 2026,
+        "valor": 4431,
+        "corte": "2026-11-27"
+      },
       "texto": "Incrementar en 24.1 % la Matrícula del ciclo escolar 2027 con relación al 2021.",
       "indicador": "IE4",
       "linea_base": "3,548 (Ciclo 2021-2022)",
       "meta_2027": 4403
     },
     {
-      "clave": "OB3",
+      "clave": "OE3",
       "titulo": "Abandono Escolar",
+      "actual": {
+        "tipo": "Avance",
+        "anio": 2026,
+        "valor": 12.4,
+        "corte": "2026-11-27"
+      },
       "texto": "Disminuir en un 7.5 % el Abandono Escolar en el ciclo escolar 2027 con relación al 2021.",
       "indicador": "IE6",
       "linea_base": "18.5 % (Ciclo 2021-2022)",
@@ -1960,6 +1978,55 @@
       ]
     }
   ],
+  "mecanismos": [
+    {
+      "clave": "PTAR",
+      "nombre": "Programa de Trabajo de Administración de Riesgos",
+      "programa": "PTAR"
+    },
+    {
+      "clave": "PTCI",
+      "nombre": "Programa de Trabajo de Control Interno",
+      "programa": "PTCI"
+    },
+    {
+      "clave": "PASM",
+      "nombre": "Programa de Aspectos Susceptibles de Mejora",
+      "programa": "PASM"
+    },
+    {
+      "clave": "POA/PEA",
+      "nombre": null
+    },
+    {
+      "clave": "SRFT",
+      "nombre": "Sistema de Recursos Federales Transferidos"
+    },
+    {
+      "clave": "Evaluaciones de desempeño",
+      "nombre": "Evaluaciones de Desempeño"
+    },
+    {
+      "clave": "SCGCI",
+      "nombre": null
+    },
+    {
+      "clave": "DAV",
+      "nombre": "Dirección Académica y de Vinculación (por confirmar)"
+    },
+    {
+      "clave": "DAR",
+      "nombre": "Dirección de Administración de Recursos (por confirmar)"
+    },
+    {
+      "clave": "CV",
+      "nombre": null
+    },
+    {
+      "clave": "AJ",
+      "nombre": null
+    }
+  ],
   "riesgos": [
     {
       "numero": 1,
@@ -2046,8 +2113,14 @@
       "tipo": "Planeación"
     },
     {
+      "id": "R4",
+      "nombre": "Reunión de Directores — octubre (ilustrativa)",
+      "fecha": "2026-10-08",
+      "tipo": "Reunión de Directores"
+    },
+    {
       "id": "R3",
-      "nombre": "Reunión de Directores (ilustrativa)",
+      "nombre": "Reunión de Directores — noviembre (ilustrativa)",
       "fecha": "2026-11-05",
       "tipo": "Reunión de Directores"
     }
@@ -2192,6 +2265,116 @@
       "responsable": "Dirección de Planeación y Calidad",
       "unidad": "DPC",
       "compromiso": "2026-12-05",
+      "estado": "en_proceso",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A14",
+      "reunion": "R4",
+      "descripcion": "Integrar el informe trimestral de avance del PTCI.",
+      "responsable": "Control Interno",
+      "unidad": "DPC",
+      "compromiso": "2026-10-31",
+      "estado": "cumplido",
+      "cumplimiento": "2026-10-29",
+      "externo": false
+    },
+    {
+      "id": "A15",
+      "reunion": "R4",
+      "descripcion": "Validar la plantilla de personal por plantel.",
+      "responsable": "Recursos Humanos",
+      "unidad": "DAR",
+      "compromiso": "2026-10-24",
+      "estado": "cumplido",
+      "cumplimiento": "2026-11-06",
+      "externo": false
+    },
+    {
+      "id": "A16",
+      "reunion": "R4",
+      "descripcion": "Enviar evidencias de la evaluación FAETA al enlace institucional.",
+      "responsable": "Dirección Académica y de Vinculación",
+      "unidad": "DAV",
+      "compromiso": "2026-10-17",
+      "estado": "cumplido",
+      "cumplimiento": "2026-10-16",
+      "externo": false
+    },
+    {
+      "id": "A17",
+      "reunion": "R4",
+      "descripcion": "Actualizar el programa de mantenimiento de talleres y laboratorios.",
+      "responsable": "Recursos Materiales",
+      "unidad": "DAR",
+      "compromiso": "2026-11-07",
+      "estado": "cumplido",
+      "cumplimiento": "2026-11-21",
+      "externo": false
+    },
+    {
+      "id": "A18",
+      "reunion": "R4",
+      "descripcion": "Registrar los proyectos del Centro de Empleabilidad en el padrón de vinculación.",
+      "responsable": "Vinculación",
+      "unidad": "DAV",
+      "compromiso": "2026-11-10",
+      "estado": "en_proceso",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A19",
+      "reunion": "R4",
+      "descripcion": "Calendarizar la capacitación de docentes en el MCCEMS.",
+      "responsable": "Coord. Formación Técnica",
+      "unidad": "DAV",
+      "compromiso": "2026-12-10",
+      "estado": "abierto",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A20",
+      "reunion": "R4",
+      "descripcion": "Revisar las reglas de operación del fondo fijo.",
+      "responsable": "Recursos Financieros",
+      "unidad": "DAR",
+      "compromiso": "2026-12-15",
+      "estado": "abierto",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A21",
+      "reunion": "R4",
+      "descripcion": "Entregar el diagnóstico de seguridad del entorno escolar por plantel.",
+      "responsable": "Seguridad Escolar",
+      "unidad": "DAV",
+      "compromiso": "2026-10-30",
+      "estado": "en_proceso",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A22",
+      "reunion": "R4",
+      "descripcion": "Publicar la convocatoria interna de proyectos innovadores.",
+      "responsable": "Innovación Académica",
+      "unidad": "DAV",
+      "compromiso": "2026-12-18",
+      "estado": "abierto",
+      "cumplimiento": null,
+      "externo": false
+    },
+    {
+      "id": "A23",
+      "reunion": "R4",
+      "descripcion": "Documentar el procedimiento de nómina.",
+      "responsable": "Recursos Humanos",
+      "unidad": "DAR",
+      "compromiso": "2026-11-28",
       "estado": "en_proceso",
       "cumplimiento": null,
       "externo": false
