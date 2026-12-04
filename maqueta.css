@@ -46,3 +46,19 @@ body:not(.ver-fuentes) .siempre .fuente { display: inline-flex !important; }
 .oe-graf { height: 150px; }
 .ley-linea { display: inline-block; width: 16px; height: 0; border-top: 3px solid #1F4E79; vertical-align: middle; margin-right: .25rem; }
 .ley-meta { border-top: 3px dashed #e0a100; }
+/* Retroalimentación 03.12.2026 */
+.oe-indicador { font-size: .85rem; color: #6c757d; margin-top: .2rem; }
+.oc-titulo { font-size: 1rem; }
+.bg-calidad { background-color: #2E7D32 !important; }
+.eje-obj { text-align: center; padding: .5rem .75rem !important; }
+#nav .btn { white-space: nowrap; }
+.eje-stats .stat { background: #eef3f8; border-radius: .5rem; padding: .4rem 0; }
+.etq-nivel { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .05em; color: #fff; border-radius: .25rem; padding: .15rem .45rem; }
+.etq-0 { background: #212529; } .etq-1 { background: #5c636a; } .etq-2 { background: #8f969d; }
+.nivel-0 { color: #212529; } .nivel-1 { color: #5c636a; } .nivel-2 { color: #8f969d; }
+.oe-texto { color: var(--conalep); font-weight: 700; }
+.oe-ind-linea { font-size: .95rem; }
+.text-transform-none { text-transform: none; letter-spacing: 0; }
+/* Franja superior fija al desplazarse */
+#nav { position: sticky; top: 0; z-index: 1030; }
+.clave-nivel { font-size: .75rem; letter-spacing: 0; min-width: 2.2rem; text-align: center; }

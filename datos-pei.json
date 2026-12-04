@@ -1689,7 +1689,7 @@
       "valor": null
     },
     {
-      "clave": "e-MESSE",
+      "clave": "e-MeSSE",
       "nombre": "Encuesta de Medición de la Satisfacción del Servicio Educativo",
       "valor": null
     }
@@ -1996,7 +1996,7 @@
     },
     {
       "clave": "POA/PEA",
-      "nombre": null
+      "nombre": "Programa Operativo Anual / Programa Estratégico Anual"
     },
     {
       "clave": "SRFT",
@@ -2012,19 +2012,23 @@
     },
     {
       "clave": "DAV",
-      "nombre": "Dirección Académica y de Vinculación (por confirmar)"
+      "nombre": "Dirección Académica y de Vinculación"
     },
     {
       "clave": "DAR",
-      "nombre": "Dirección de Administración de Recursos (por confirmar)"
+      "nombre": "Dirección de Administración de Recursos"
     },
     {
       "clave": "CV",
-      "nombre": null
+      "nombre": "Coordinador de Vinculación"
     },
     {
       "clave": "AJ",
-      "nombre": null
+      "nombre": "Asesor Jurídico"
+    },
+    {
+      "clave": "Diagnóstico INF-EQ",
+      "nombre": "Diagnóstico de Infraestructura y Equipamiento (nombre por confirmar)"
     }
   ],
   "riesgos": [
@@ -2380,13 +2384,362 @@
       "externo": false
     }
   ],
+  "objetivos_calidad": [
+    {
+      "clave": "OC1",
+      "titulo": "Eficiencia Terminal",
+      "texto": "Superar el 64.0 % de Eficiencia Terminal de la Generación 2023-2026 del CONALEP-QRO.",
+      "indicador": "IE1",
+      "oe": "OE1",
+      "indicador_nombre": "Porcentaje de Eficiencia Terminal del CONALEP-QRO.",
+      "formula": "(Egresados por cohorte generacional 2023-2026 en el periodo escolar 2025-2026-2 / Alumnos de nuevo ingreso en el periodo escolar 2023-2024-1) × 100",
+      "meta": 64.8,
+      "frecuencia": "Anual",
+      "recursos": 50606229,
+      "responsable": "Dirección Académica y de Vinculación"
+    },
+    {
+      "clave": "OC2",
+      "titulo": "Matrícula Atendida",
+      "texto": "Atender mínimo a 5,907 estudiantes en el CONALEP-QRO. durante el año 2026.",
+      "indicador": "IE7",
+      "oe": null,
+      "indicador_nombre": "Matrícula Atendida en el CONALEP-QRO. en el año fiscal.",
+      "formula": "Matrícula del periodo escolar 2025-2026-2 + Alumnos de nuevo ingreso en el periodo escolar 2026-2027-1",
+      "meta": 5907,
+      "frecuencia": "Anual",
+      "recursos": 12515377,
+      "responsable": "Dirección Académica y de Vinculación",
+      "actual": {
+        "tipo": "Avance",
+        "anio": 2026,
+        "valor": 5861,
+        "corte": "2026-11-27"
+      }
+    },
+    {
+      "clave": "OC3",
+      "titulo": "Abandono Escolar",
+      "texto": "Obtener máximo un índice de Abandono Escolar de 11.1 % en el CONALEP-QRO. durante el ciclo escolar 2025-2026.",
+      "indicador": "IE6",
+      "oe": "OE3",
+      "indicador_nombre": "Tasa de Abandono Escolar del CONALEP-QRO.",
+      "formula": "(((Matrícula 2025-2026-1 − Egresados 2025-2026-2) − (Matrícula 2026-2027-1 − Alumnos de nuevo ingreso 2026-2027-1)) / Matrícula 2025-2026-1) × 100",
+      "meta": 11.1,
+      "frecuencia": "Anual",
+      "recursos": 13213384,
+      "responsable": "Dirección Académica y de Vinculación"
+    }
+  ],
+  "calidad": [
+    {
+      "id": "OC1",
+      "tipo": "calidad",
+      "clave": "OC1",
+      "nombre": "Superar el 64.0 % de Eficiencia Terminal de la Generación 2023-2026 del CONALEP-QRO.",
+      "modo": "calculado",
+      "peso": 1,
+      "hijos": [
+        {
+          "id": "OC1-1",
+          "tipo": "accion_oc",
+          "clave": "OC1.1",
+          "nombre": "Impartición de al menos una asesoría o tutoría al 99 % de la matrícula de primer semestre.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 88,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC1-2",
+          "tipo": "accion_oc",
+          "clave": "OC1.2",
+          "nombre": "Concertación de 3 convenios con instituciones educativas con objetivo de apoyo académico para alumnos y/o docentes.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 80,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC1-3",
+          "tipo": "accion_oc",
+          "clave": "OC1.3",
+          "nombre": "Concertación de 4 convenios con instituciones o empresas para realización de prácticas tecnológicas y/o Formación Dual.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 60,
+          "corte": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "id": "OC2",
+      "tipo": "calidad",
+      "clave": "OC2",
+      "nombre": "Atender mínimo a 5,907 estudiantes en el CONALEP-QRO. durante el año 2026.",
+      "modo": "calculado",
+      "peso": 1,
+      "hijos": [
+        {
+          "id": "OC2-1",
+          "tipo": "accion_oc",
+          "clave": "OC2.1",
+          "nombre": "Realizar una campaña de atracción de talento en planteles de secundaria con estudiantes actuales o egresados.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-06-30",
+          "avance": 100,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC2-2",
+          "tipo": "accion_oc",
+          "clave": "OC2.2",
+          "nombre": "Realizar una campaña de difusión y atracción en redes sociales.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-08-31",
+          "avance": 100,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC2-3",
+          "tipo": "accion_oc",
+          "clave": "OC2.3",
+          "nombre": "Generar acciones de mejora para los factores con calificación menor a 79 % de la Encuesta de Medición de la Satisfacción de la Calidad Institucional.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 70,
+          "corte": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "id": "OC3",
+      "tipo": "calidad",
+      "clave": "OC3",
+      "nombre": "Obtener máximo un índice de Abandono Escolar de 11.1 % en el CONALEP-QRO. durante el ciclo escolar 2025-2026.",
+      "modo": "calculado",
+      "peso": 1,
+      "hijos": [
+        {
+          "id": "OC3-1",
+          "tipo": "accion_oc",
+          "clave": "OC3.1",
+          "nombre": "Impartición de al menos una tutoría grupal, individual, afectiva o vocacional al 99 % de la matrícula total en ambos periodos escolares.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 85,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC3-2",
+          "tipo": "accion_oc",
+          "clave": "OC3.2",
+          "nombre": "Mantener un 90 % de asistencia escolar para la detección de ausentismo.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-12-31",
+          "avance": 88,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC3-3",
+          "tipo": "accion_oc",
+          "clave": "OC3.3",
+          "nombre": "Realizar al menos una plática o taller a alumnos de primer o segundo semestre sobre orientación educativa.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-10-31",
+          "avance": 100,
+          "corte": "2026-11-20"
+        },
+        {
+          "id": "OC3-4",
+          "tipo": "accion_oc",
+          "clave": "OC3.4",
+          "nombre": "Realizar al menos un torneo deportivo interno en cada plantel.",
+          "responsable": "Dirección Académica y de Vinculación",
+          "unidad": "DAV",
+          "peso": 1,
+          "modo": "manual",
+          "inicio": "2026-01-15",
+          "fin": "2026-11-15",
+          "avance": 45,
+          "corte": "2026-11-20"
+        }
+      ]
+    }
+  ],
+  "glosario": {
+    "Áreas": [
+      {
+        "sigla": "AJ",
+        "nombre": "Asesor Jurídico"
+      },
+      {
+        "sigla": "CV",
+        "nombre": "Coordinador de Vinculación"
+      },
+      {
+        "sigla": "DAR",
+        "nombre": "Dirección de Administración de Recursos"
+      },
+      {
+        "sigla": "DAV",
+        "nombre": "Dirección Académica y de Vinculación"
+      },
+      {
+        "sigla": "DG",
+        "nombre": "Director General"
+      },
+      {
+        "sigla": "DP",
+        "nombre": "Dirección de Plantel"
+      },
+      {
+        "sigla": "DPC",
+        "nombre": "Dirección de Planeación y Calidad"
+      },
+      {
+        "sigla": "ECCE",
+        "nombre": "Enlace de Calidad del Colegio Estatal"
+      },
+      {
+        "sigla": "ECP",
+        "nombre": "Enlace de Calidad de Plantel"
+      },
+      {
+        "sigla": "OIC",
+        "nombre": "Órgano Interno de Control"
+      },
+      {
+        "sigla": "RC",
+        "nombre": "Responsable de Calidad"
+      },
+      {
+        "sigla": "RFT",
+        "nombre": "Responsable de Formación Técnica"
+      },
+      {
+        "sigla": "RI",
+        "nombre": "Responsable de Informática"
+      },
+      {
+        "sigla": "RP",
+        "nombre": "Responsable de Planeación"
+      },
+      {
+        "sigla": "RSA",
+        "nombre": "Responsable de Servicios Administrativos"
+      },
+      {
+        "sigla": "RSE",
+        "nombre": "Responsable de Servicios Escolares"
+      },
+      {
+        "sigla": "RTL",
+        "nombre": "Responsable de Talleres y Laboratorios"
+      },
+      {
+        "sigla": "RV",
+        "nombre": "Responsable de Vinculación"
+      },
+      {
+        "sigla": "ST",
+        "nombre": "Secretario Técnico"
+      }
+    ],
+    "Programas, sistemas y reportes": [
+      {
+        "sigla": "GUIASIST",
+        "nombre": "Sistema de Diagnóstico de la Infraestructura Física Educativa del Colegio"
+      },
+      {
+        "sigla": "PASM",
+        "nombre": "Programa de Aspectos Susceptibles de Mejora"
+      },
+      {
+        "sigla": "POA/PEA",
+        "nombre": "Programa Operativo Anual / Programa Estratégico Anual"
+      },
+      {
+        "sigla": "PTAR",
+        "nombre": "Programa de Trabajo de Administración de Riesgos"
+      },
+      {
+        "sigla": "PTCI",
+        "nombre": "Programa de Trabajo de Control Interno"
+      },
+      {
+        "sigla": "RAI",
+        "nombre": "Reporte de Avances de Indicadores"
+      },
+      {
+        "sigla": "SRFT",
+        "nombre": "Sistema de Recursos Federales Transferidos"
+      },
+      {
+        "sigla": "e-MAE",
+        "nombre": "Encuesta de Medición del Ambiente Escolar"
+      },
+      {
+        "sigla": "e-MeSCI",
+        "nombre": "Encuesta de Medición de la Satisfacción de la Calidad Institucional"
+      },
+      {
+        "sigla": "e-MeSSE",
+        "nombre": "Encuesta de Medición de la Satisfacción del Servicio Educativo"
+      },
+      {
+        "sigla": "e-CCO",
+        "nombre": "Encuesta de Clima y Cultura Organizacional"
+      },
+      {
+        "sigla": "Cédula SCII",
+        "nombre": "Cédula de Evaluación en Materia de Control Interno"
+      }
+    ]
+  },
   "config": {
     "ejecucion": {
       "verde": -5,
       "amarillo": -15
     },
     "resultado": {
-      "cumplido": 5,
+      "cumple": 5,
       "parcial": 10
     },
     "dias_dato_viejo": 30
